@@ -17,8 +17,11 @@ async function getMemberRecord(discordUserId){
  return data;
 }
 async function syncNickname(member,record){
- if(!record||!record.member_number||!member.manageable)return;
- const nickname=(record.nickname||record.custom_nickname||`[${String(record.member_number).padStart(4,"0")}] ${record.custom_prefix?record.custom_prefix+" ":""}${record.discord_display_name||record.discord_username}${record.custom_suffix?" "+record.custom_suffix:""}`).slice(0,32);
+ if(!record||record.member_number===null||record.member_number===undefined||String(record.member_number).trim()===""||!member.manageable)return;
+ // Always put the allocated member number first; a stale saved nickname must not hide it.
+ const displayName=(record.custom_nickname||record.discord_display_name||record.discord_username||member.user.username)
+  .replace(/^\\[[^\\]]+\\]\\s*/,"");
+ const nickname=(`[${String(record.member_number).padStart(4,"0")}] ${record.custom_prefix?record.custom_prefix+" ":""}${displayName}${record.custom_suffix?" "+record.custom_suffix:""}`).slice(0,32);
  if(member.nickname!==nickname) await member.setNickname(nickname,"LCFMS member number updated");
  const {error}=await db.from("discord_members").update({nickname_sync_pending:false}).eq("discord_user_id",member.id);
  if(error) throw error;
@@ -217,7 +220,9 @@ async function processApprovedApplications(){
    const member=await guild.members.fetch(application.discord_user_id).catch(()=>null);
    if(!member||member.user.bot) continue;
    let record=await getMemberRecord(member.id);
-   if(!record){
+   // Discord OAuth may already have created discord_members with a NULL member_number.
+   // Allocate whenever the number is missing, not only when the whole row is missing.
+   if(!record||record.member_number===null||record.member_number===undefined||String(record.member_number).trim()===""){
     const {error:allocationError}=await db.rpc("lcfms_allocate_member_number",{
      p_discord_user_id:member.id,
      p_username:member.user.username,
@@ -225,6 +230,9 @@ async function processApprovedApplications(){
     });
     if(allocationError) throw allocationError;
     record=await getMemberRecord(member.id);
+   }
+   if(!record||record.member_number===null||record.member_number===undefined||String(record.member_number).trim()===""){
+    throw new Error("Member number allocation did not return a number; application left unprocessed for retry.");
    }
    const {error:updateError}=await db.from("discord_members").update({
     whitelist_status:"approved",
