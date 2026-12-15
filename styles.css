@@ -609,3 +609,64 @@ body,.app-shell{background:#111!important;color:#f1f1f1}
  .fms-home-brand h1{font-size:25px!important}
  .fms-top-actions{right:7px!important;top:-38px!important}
 }
+
+
+/* Stable FMS dashboard layout: override legacy experiments and prevent collapsed sidebar. */
+body,.app-shell{background:#111!important;color:#f1f1f1!important}
+.app-shell{min-height:100vh!important}
+.sidebar{
+ position:fixed!important;inset:0 0 auto 0!important;width:100%!important;height:46px!important;min-height:46px!important;
+ display:flex!important;flex-direction:row!important;align-items:center!important;flex-wrap:nowrap!important;
+ gap:10px!important;padding:0 12px!important;overflow:hidden!important;background:#080909!important;
+ border:0!important;border-bottom:1px solid #303030!important;z-index:50!important
+}
+.side-brand{display:flex!important;flex:0 0 auto!important;align-items:center!important;padding:0 6px 0 0!important;gap:6px!important}
+.brand-square{width:28px!important;height:28px!important;min-width:28px!important}
+.side-brand b{font-size:14px!important}
+.side-brand small,.sidebar>.side-label,.nav-section-label,.sidebar-bottom{display:none!important}
+.side-nav{display:flex!important;flex:1 1 auto!important;min-width:0!important;height:46px!important;align-items:center!important;
+ overflow-x:auto!important;overflow-y:hidden!important;flex-wrap:nowrap!important;gap:0!important;padding:0!important}
+.nav-link{display:flex!important;flex:0 0 auto!important;width:auto!important;min-height:46px!important;padding:0 10px!important;
+ margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:#eee!important;
+ font-size:13px!important;white-space:nowrap!important;box-shadow:none!important}
+.nav-link span{display:none!important}
+.nav-link.active{background:transparent!important;color:#fff!important;box-shadow:inset 0 -2px #eee!important}
+.main-area{margin:0!important;padding:46px 0 0!important;min-height:100vh!important;background:#111!important}
+.topbar{position:absolute!important;top:46px!important;left:0!important;right:0!important;height:0!important;min-height:0!important;
+ padding:0!important;border:0!important;background:transparent!important;pointer-events:none!important;z-index:45!important}
+.breadcrumb,.top-user{display:none!important}
+.fms-top-actions{display:flex!important;position:absolute!important;right:15px!important;top:-38px!important;gap:14px!important;pointer-events:auto!important}
+.page-wrap{width:100%!important;max-width:none!important;margin:0!important;padding:0 5px 28px!important}
+#page-dashboard{display:none!important}
+#page-dashboard.active{display:block!important}
+.fms-home-brand{display:block!important;text-align:center!important;padding:27px 12px 15px!important;color:#fff!important}
+.fms-logo{font-size:0!important;line-height:1.15!important;font-weight:700!important}
+.fms-logo:before{content:"LONDON CENTRAL";font-size:22px!important;letter-spacing:-.4px!important}
+.fms-logo small{display:block!important;font-size:9px!important;letter-spacing:1px!important;font-weight:500!important}
+.fms-home-brand h1{display:block!important;margin:24px 0 0!important;font-size:32px!important;line-height:1.2!important;font-weight:600!important;text-align:center!important;color:#fff!important}
+.fms-home-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:23px!important;width:100%!important;padding:0!important;margin:0!important;align-items:start!important}
+.fms-home-card{display:block!important;min-width:0!important;min-height:120px!important;background:#202123!important;border:1px solid #55595b!important;border-radius:8px!important;overflow:hidden!important;box-shadow:0 4px 18px #0005!important}
+.fms-home-card>header{height:54px!important;min-height:54px!important;background:#193e5b!important;color:#f2f4f6!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:9px!important;padding:0 10px!important;font-size:14px!important;font-weight:700!important;border:0!important;border-bottom:1px solid #52606b!important}
+.fms-home-card-body{display:block!important;min-height:64px!important;padding:18px 14px!important;text-align:center!important;color:#eee!important;font-size:14px!important;line-height:1.45!important;background:#202123!important}
+.fms-actions-card .fms-home-card-body{text-align:left!important;padding:9px 14px!important}
+.fms-action-group{display:block!important;padding:7px 4px 10px!important;border-bottom:1px solid #3a3c3e!important}
+.fms-action-group:last-child{border-bottom:0!important}
+.fms-action-group small{display:block!important;color:#aeb3b5!important;font-size:10px!important;margin-bottom:6px!important}
+.fms-action-group button{display:flex!important;align-items:center!important;gap:8px!important;width:100%!important;padding:2px 0!important;border:0!important;background:transparent!important;color:#eee!important;font-size:13px!important;text-align:left!important}
+.fms-action-group button b{display:inline-grid!important;place-items:center!important;min-width:21px!important;height:21px!important;border-radius:50%!important;background:#168ba8!important;color:#fff!important;font-size:11px!important}
+.fms-notification-popover{position:absolute!important;right:0!important;top:32px!important;width:min(310px,calc(100vw - 20px))!important;background:#202224!important;border:1px solid #555!important;border-radius:5px!important;z-index:100!important;pointer-events:auto!important}
+.fms-notification-popover.hidden{display:none!important}
+@media(max-width:850px){
+ .sidebar{height:46px!important;min-height:46px!important;padding:0 6px!important}
+ .side-brand b{font-size:12px!important}
+ .nav-link{padding:0 8px!important;font-size:11px!important}
+ .fms-home-grid{grid-template-columns:1fr!important;gap:12px!important;padding:0 8px!important}
+ .fms-home-brand h1{font-size:25px!important}
+}
+@media(max-width:560px){
+ .side-brand{display:none!important}
+ .nav-link{padding:0 9px!important}
+ .fms-home-brand{padding-top:23px!important}
+ .fms-home-brand h1{font-size:23px!important;margin-top:18px!important}
+ .fms-home-card>header{height:46px!important;min-height:46px!important}
+}
