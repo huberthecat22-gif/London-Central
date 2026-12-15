@@ -109,6 +109,7 @@ function showPortal(profile, canReviewWhitelist) {
   $("#hello").textContent = `Welcome, ${profile.display_name || (isPlayer ? "LCFMS member" : "LCFMS staff")}`;
   $("#user-name").textContent = profile.display_name || (isPlayer ? "Whitelisted member" : "Staff member");
   $("#rank-pill").textContent = profile.rank_name || (isPlayer ? "Whitelisted Member" : "Approved staff");
+  renderFmsNotifications([{title:"Welcome to London Central",body:"You are signed in to the London Central Force Management System."}]);
   $("#today").textContent = new Intl.DateTimeFormat("en-GB", { dateStyle: "full" }).format(new Date());
   setupTrainingNoticeAccess();
   document.querySelectorAll(".fms-add").forEach(el=>el.classList.toggle("hidden",!fmsCanManage()));
