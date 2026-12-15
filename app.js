@@ -112,6 +112,7 @@ function showPortal(profile, canReviewWhitelist) {
   renderFmsNotifications([{title:"Welcome to London Central",body:"You are signed in to the London Central Force Management System."}]);
   $("#today").textContent = new Intl.DateTimeFormat("en-GB", { dateStyle: "full" }).format(new Date());
   setupTrainingNoticeAccess();
+  loadTrainingNotices();
   document.querySelectorAll(".fms-add").forEach(el=>el.classList.toggle("hidden",!fmsCanManage()));
   showPage("dashboard");
   if (canReviewWhitelist) loadWhitelistApplications();
@@ -324,7 +325,9 @@ async function loadTrainingNotices(){
  const host=$("#training-list");if(!host||!supabaseClient)return;
  host.textContent="Loading training notices…";
  const {data,error}=await supabaseClient.from("training_notices").select("id,module_name,training_date,training_time,prerequisites,maximum_trainees,trainers,observers,observers_na,location,created_at").order("training_date",{ascending:true}).order("training_time",{ascending:true});
- if(error){host.textContent="Could not load training notices: "+error.message;return;}
+ if(error){host.textContent="Could not load training notices: "+error.message;$("#open-training-count").textContent="—";return;}
+ const upcoming=(data||[]).filter(n=>{const start=new Date((n.training_date||"")+"T"+(n.training_time||"00:00"));return !Number.isNaN(start.getTime())&&start.getTime()>=Date.now();});
+ $("#open-training-count").textContent=String(upcoming.length);
  if(!data?.length){host.textContent="No training notices have been published yet.";return;}
  host.classList.remove("empty-state");
  host.innerHTML=data.map(n=>'<article class="training-notice-card"><div class="training-notice-title"><span>TRAINING NOTICE</span><h3>'+esc(n.module_name)+'</h3></div><div class="training-notice-details">'+[
