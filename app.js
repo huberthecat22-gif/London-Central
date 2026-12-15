@@ -528,3 +528,22 @@ $("#add-recruitment-question")?.addEventListener("click",()=>{if(recruitmentQues
 $("#recruitment-create-form")?.addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,msg=$("#recruitment-create-message");await setupRecruitmentAccess();if(!recruitmentCanCreate){msg.textContent="You are not authorised to create recruitment opportunities.";return;}const f=new FormData(form),questions=[...form.querySelectorAll('input[name="question"]')].map(x=>x.value.trim()).filter(Boolean),opens=new Date(f.get("opens_at")),closes=new Date(f.get("closes_at")),prereq=String(f.get("prerequisites")).trim(),description=String(f.get("description")).trim();if(closes<=opens||prereq.length<30||prereq.length>1000||description.length<500||description.length>1000||questions.length<1||questions.length>8){msg.textContent="Check dates, prerequisites (30–1000), description (500–1000) and 1–8 questions.";return;}const btn=form.querySelector('[type="submit"]');btn.disabled=true;const {error}=await supabaseClient.from("recruitment_opportunities").insert({title:String(f.get("title")).trim(),opens_at:opens.toISOString(),closes_at:closes.toISOString(),prerequisites:prereq,description,questions,creator_name:currentUser.user_metadata?.full_name||currentUser.user_metadata?.name||"LCFMS Staff",created_by:currentUser.id});btn.disabled=false;if(error){msg.textContent="Could not publish: "+error.message;return;}form.reset();recruitmentQuestions=1;$("#recruitment-question-list").innerHTML='<label>Question 1<input name="question" required maxlength="300"></label>';$("#recruitment-question-count").textContent="1 / 8";$("#add-recruitment-question").disabled=false;form.classList.add("hidden");await loadRecruitmentOpportunities();});
 document.querySelectorAll("[data-recruitment-status]").forEach(b=>b.addEventListener("click",()=>{recruitmentStatus=b.dataset.recruitmentStatus;recruitmentPage=1;document.querySelectorAll("[data-recruitment-status]").forEach(x=>x.classList.toggle("active",x===b));loadRecruitmentOpportunities();}));
 $("#recruitment-search")?.addEventListener("input",()=>{recruitmentPage=1;renderRecruitmentTable();});$("#recruitment-page-size")?.addEventListener("change",()=>{recruitmentPage=1;renderRecruitmentTable();});
+
+/* FMS-style notification centre */
+function renderFmsNotifications(items=[]){
+ const list=$("#notification-list"),badge=$("#notification-count");
+ if(!list||!badge)return;
+ const clean=items.filter(Boolean);
+ list.innerHTML=clean.length?clean.map(n=>'<div class="fms-notification-item"><b>'+esc(n.title||"Notification")+'</b><br>'+esc(n.body||"")+(n.when?'<br><small>'+esc(n.when)+'</small>':"")+'</div>').join(""):'You\'re all caught up.';
+ badge.textContent=String(clean.length);badge.classList.toggle("hidden",clean.length===0);
+}
+$("#notification-toggle")?.addEventListener("click",()=>{
+ const pop=$("#notification-popover"),open=pop.classList.toggle("hidden")===false;
+ $("#notification-toggle").setAttribute("aria-expanded",String(open));
+});
+$("#notification-close")?.addEventListener("click",()=>$("#notification-popover").classList.add("hidden"));
+$("#fms-logout")?.addEventListener("click",()=>$("#signout")?.click());
+document.querySelectorAll("[data-notification-target]").forEach(b=>b.addEventListener("click",()=>{
+ $("#notification-popover")?.classList.remove("hidden");
+ $("#notification-toggle")?.setAttribute("aria-expanded","true");
+}));
