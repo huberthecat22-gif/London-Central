@@ -17,7 +17,17 @@ async function getMemberRecord(discordUserId){
  return data;
 }
 async function syncNickname(member,record){
- if(!record||record.member_number===null||record.member_number===undefined||String(record.member_number).trim()===""||!member.manageable)return;
+ if(!record||record.member_number===null||record.member_number===undefined||String(record.member_number).trim()===""){
+  throw new Error("Member record has no member number; nothing can be synced.");
+ }
+ // Discord only allows the bot to edit members below its highest role.
+ // Never silently skip an update: keep it pending and report the exact permission issue.
+ if(!member.manageable){
+  const botMember=member.guild.members.me;
+  const botRole=botMember?.roles?.highest?.name||"unknown";
+  const targetRole=member.roles?.highest?.name||"unknown";
+  throw new Error("Cannot change this member's nickname: the bot is not allowed to manage this member. Give the bot Manage Nicknames permission and move its highest role above the member's highest role. Bot highest role: "+botRole+"; member highest role: "+targetRole+".");
+ }
  // Always put the allocated member number first; a stale saved nickname must not hide it.
  const displayName=(record.custom_nickname||record.discord_display_name||record.discord_username||member.user.username)
  .replace(/^\[[^\]]+\]\s*/,"");
