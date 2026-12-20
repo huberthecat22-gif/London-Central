@@ -197,10 +197,21 @@ $("#login-form").addEventListener("submit", async (event) => {
 });
 document.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => showPage(button.dataset.page)));
 $("#mobile-menu").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
-$("#signout").addEventListener("click", async () => {
-  if (supabaseClient) await supabaseClient.auth.signOut();
-  $("#portal").classList.add("hidden"); $("#password").value = ""; showPublicView("public-home");
-});
+async function performFmsLogout(){
+  if(!supabaseClient){showPublicView("public-home");return;}
+  const isDiscordPlayer=currentUser?.app_metadata?.provider==="discord"&&currentProfileRole==="player";
+  if(isDiscordPlayer&&!window.confirm("Log out and revoke your whitelist approval? You will need to submit a new whitelist application before you can access the FMS again."))return;
+  if(isDiscordPlayer){
+    const {error}=await supabaseClient.rpc("lcfms_player_logout_and_revoke");
+    if(error){window.alert("Could not revoke whitelist access: "+error.message+"\nYou have not been logged out.");return;}
+  }
+  const {error:signOutError}=await supabaseClient.auth.signOut();
+  if(signOutError){window.alert("Could not complete sign out: "+signOutError.message);return;}
+  currentUser=null;currentProfileRole=null;currentCanReviewWhitelist=false;staffLoginMode=false;
+  $("#portal").classList.add("hidden");$("#password").value="";
+  renderAccessOptions("unknown");showPublicView("public-home");
+}
+$("#signout").addEventListener("click",performFmsLogout);
 (async () => {
   if (!configured || !window.supabase) { message("Setup required: check the Supabase project URL and publishable key in config.js."); return; }
   const { data } = await supabaseClient.auth.getSession();
