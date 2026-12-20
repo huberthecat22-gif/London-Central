@@ -785,8 +785,18 @@ html body .main-area{padding-top:48px!important}
 }
 
 
-/* Remove the stray top-right blur and make the Sign Out action clear. */
-.topbar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;}
-.fms-top-actions{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;}
-.fms-logout{display:inline-flex!important;align-items:center;justify-content:center;padding:7px 12px!important;border:1px solid #555!important;border-radius:4px!important;background:#202224!important;color:#fff!important;font-size:12px!important;font-weight:600!important;line-height:1.2!important;}
-.fms-logout:hover{background:#303436!important;border-color:#888!important;}
+/* Remove all glass/blur effects from the top navigation area behind Sign Out. */
+html body .sidebar,
+html body .topbar,
+html body .fms-top-actions,
+html body .fms-logout {
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  filter:none!important;
+  -webkit-filter:none!important;
+}
+html body .sidebar { background:#080909!important; }
+html body .topbar { background:transparent!important;box-shadow:none!important; }
+html body .fms-top-actions { background:transparent!important;box-shadow:none!important; }
+html body .fms-logout { display:inline-flex!important;align-items:center;justify-content:center;padding:7px 12px!important;border:1px solid #555!important;border-radius:4px!important;background:#202224!important;color:#fff!important;font-size:12px!important;font-weight:600!important;line-height:1.2!important;box-shadow:none!important;text-shadow:none!important; }
+html body .fms-logout:hover { background:#303436!important;border-color:#888!important; }
