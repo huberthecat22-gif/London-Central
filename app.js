@@ -130,6 +130,7 @@ async function showPage(page) {
   $("#sidebar").classList.remove("open");
   if(page==="training"){await setupTrainingNoticeAccess();loadTrainingNotices();}
   if(page==="recruitment"){setupRecruitmentAccess();loadRecruitmentOpportunities();loadMyRecruitmentApplications();}
+  if(page==="member-numbers"){await loadMemberNumbers();}
 }
 async function loadProfile(user, openPortal = false, staffOnly = false) {
   currentUser = user;
@@ -169,7 +170,6 @@ async function loadProfile(user, openPortal = false, staffOnly = false) {
     currentUser=user; renderAccessOptions(accessState); showPublicView("public-home"); return;
   }
   showPortal(data, currentCanReviewWhitelist);
-  if (data.role === "owner") loadMemberNumbers();
 }
 const discordLoginButton = $("#discord-login");
 if (discordLoginButton) discordLoginButton.addEventListener("click", async () => {
@@ -242,29 +242,47 @@ const refreshWhitelist=$("#refresh-whitelist");if(refreshWhitelist)refreshWhitel
 
 async function loadMemberNumbers(){
  const host=$("#member-number-list");
- if(!host||!supabaseClient||currentProfileRole!=="owner")return;
+ if(!host)return;
+ if(!supabaseClient){host.textContent="Database connection is not configured. Check config.js.";return;}
+ if(!currentUser){host.textContent="Please sign in again to load member records.";return;}
+ if(currentProfileRole!=="owner"){host.textContent="Only the LCFMS Owner can view the member register.";return;}
  host.textContent="Loading member records…";
- const {data,error}=await supabaseClient.from("discord_members")
-  .select("discord_user_id,discord_username,discord_display_name,member_number")
-  .order("member_number",{ascending:true});
- if(error){host.textContent="Could not load member records: "+error.message;return;}
- if(!data?.length){host.textContent="No member numbers have been assigned yet.";return;}
- host.innerHTML='<div class="member-number-table">'+data.map(m=>'<div class="member-number-row"><div><b>'+esc(m.discord_display_name||m.discord_username||"Discord member")+'</b><small>'+esc(m.discord_username||"")+' · '+esc(m.discord_user_id)+'</small></div><label>Member number<input class="member-number-input" data-member-id="'+esc(m.discord_user_id)+'" maxlength="12" value="'+esc(m.member_number)+'" autocomplete="off" pattern="[A-Za-z0-9]{1,12}"></label><button class="primary" data-save-member-number="'+esc(m.discord_user_id)+'" type="button">Save</button></div>').join("")+'</div>';
- host.querySelectorAll("[data-save-member-number]").forEach(button=>button.addEventListener("click",async()=>{
-  const id=button.dataset.saveMemberNumber;
-  const input=host.querySelector('.member-number-input[data-member-id="'+CSS.escape(id)+'"]');
-  const value=(input?.value||"").trim().toUpperCase();
-  if(!/^[A-Z0-9]{1,12}$/.test(value)){window.alert("Use 1 to 12 letters or numbers, with no spaces or symbols.");return;}
-  button.disabled=true;button.textContent="Saving…";
-  const {error:saveError}=await supabaseClient.rpc("lcfms_owner_set_member_number",{p_discord_user_id:id,p_new_member_number:value});
-  if(saveError){window.alert("Could not change member number: "+saveError.message);button.disabled=false;button.textContent="Save";return;}
-  button.textContent="Saved";
-  await loadMemberNumbers();
- }));
+ try{
+  const {data,error}=await supabaseClient.rpc("lcfms_owner_list_member_numbers");
+  if(error){
+   console.error("Member number register RPC failed:",error);
+   host.textContent="Could not load member records: "+(error.message||"Unknown database error");
+   return;
+  }
+  const rows=Array.isArray(data)?data:[];
+  if(!rows.length){
+   host.textContent="No approved whitelisted members were returned. Check that approved members exist in discord_members and have whitelist_status = approved.";
+   return;
+  }
+  host.classList.remove("empty-state");
+  host.innerHTML='<div class="member-number-table">'+rows.map(m=>{
+   const display=m.discord_display_name||m.discord_username||"Discord member";
+   const username=m.discord_username||"Username unavailable";
+   const number=m.member_number||"";
+   return '<div class="member-number-row"><div><b>'+esc(display)+'</b><small>'+esc(username)+' · '+esc(m.discord_user_id)+'</small></div><label>Member number<input class="member-number-input" data-member-id="'+esc(m.discord_user_id)+'" maxlength="12" value="'+esc(number)+'" autocomplete="off" pattern="[A-Za-z0-9]{1,12}"></label><button class="primary" data-save-member-number="'+esc(m.discord_user_id)+'" type="button">Save</button></div>';
+  }).join("")+'</div>';
+  host.querySelectorAll("[data-save-member-number]").forEach(button=>button.addEventListener("click",async()=>{
+   const id=button.dataset.saveMemberNumber;
+   const input=host.querySelector('.member-number-input[data-member-id="'+CSS.escape(id)+'"]');
+   const value=(input?.value||"").trim().toUpperCase();
+   if(!/^[A-Z0-9]{1,12}$/.test(value)){window.alert("Use 1 to 12 letters or numbers, with no spaces or symbols.");return;}
+   button.disabled=true;button.textContent="Saving…";
+   const {error:saveError}=await supabaseClient.rpc("lcfms_owner_set_member_number",{p_discord_user_id:id,p_new_member_number:value});
+   if(saveError){window.alert("Could not change member number: "+saveError.message);button.disabled=false;button.textContent="Save";return;}
+   await loadMemberNumbers();
+  }));
+ }catch(err){
+  console.error("Member number register failed:",err);
+  host.textContent="Could not load member records: "+(err?.message||String(err));
+ }
 }
 const refreshMemberNumbers=$("#refresh-member-numbers");
-if(refreshMemberNumbers)refreshMemberNumbers.addEventListener("click",loadMemberNumbers);
-
+if(refreshMemberNumbers)refreshMemberNumbers.addEventListener("click",()=>loadMemberNumbers());
 async function loadStaffPlayers(){
  const host=$("#staff-player-list");
  if(!host||!supabaseClient||!["owner","senior_management","management","staff"].includes(currentProfileRole))return;
