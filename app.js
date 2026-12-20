@@ -200,7 +200,7 @@ $("#mobile-menu").addEventListener("click", () => $("#sidebar").classList.toggle
 async function performFmsLogout(){
   if(!supabaseClient){showPublicView("public-home");return;}
   const isDiscordPlayer=currentUser?.app_metadata?.provider==="discord"&&currentProfileRole==="player";
-  if(isDiscordPlayer&&!window.confirm("Log out and revoke your whitelist approval? You will need to submit a new whitelist application before you can access the FMS again."))return;
+  if(isDiscordPlayer&&!window.confirm("Are you sure you want to Log Out? You will have to re-whitelist before you can access the FMS again."))return;
   if(isDiscordPlayer){
     const {error}=await supabaseClient.rpc("lcfms_player_logout_and_revoke");
     if(error){window.alert("Could not revoke whitelist access: "+error.message+"\nYou have not been logged out.");return;}
