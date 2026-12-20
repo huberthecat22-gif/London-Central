@@ -20,7 +20,7 @@ async function syncNickname(member,record){
  if(!record||record.member_number===null||record.member_number===undefined||String(record.member_number).trim()===""||!member.manageable)return;
  // Always put the allocated member number first; a stale saved nickname must not hide it.
  const displayName=(record.custom_nickname||record.discord_display_name||record.discord_username||member.user.username)
-  .replace(/^\\[[^\\]]+\\]\\s*/,"");
+ .replace(/^\[[^\]]+\]\s*/,"");
  const nickname=(`[${String(record.member_number).padStart(4,"0")}] ${record.custom_prefix?record.custom_prefix+" ":""}${displayName}${record.custom_suffix?" "+record.custom_suffix:""}`).slice(0,32);
  if(member.nickname!==nickname) await member.setNickname(nickname,"LCFMS member number updated");
  const {error}=await db.from("discord_members").update({nickname_sync_pending:false}).eq("discord_user_id",member.id);
