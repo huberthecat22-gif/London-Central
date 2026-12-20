@@ -800,3 +800,7 @@ html body .topbar { background:transparent!important;box-shadow:none!important; 
 html body .fms-top-actions { background:transparent!important;box-shadow:none!important; }
 html body .fms-logout { display:inline-flex!important;align-items:center;justify-content:center;padding:7px 12px!important;border:1px solid #555!important;border-radius:4px!important;background:#202224!important;color:#fff!important;font-size:12px!important;font-weight:600!important;line-height:1.2!important;box-shadow:none!important;text-shadow:none!important; }
 html body .fms-logout:hover { background:#303436!important;border-color:#888!important; }
+
+
+/* Hide the LC / LCFMS brand at the top-left of the navigation bar. */
+html body .sidebar .side-brand { display:none!important; }
