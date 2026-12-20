@@ -783,3 +783,10 @@ html body .main-area{padding-top:48px!important}
  html body .sidebar nav.side-nav .nav-link{font-size:8px!important;padding:2px 4px!important;height:21px!important;min-height:21px!important}
  html body .main-area{padding-top:54px!important}
 }
+
+
+/* Remove the stray top-right blur and make the Sign Out action clear. */
+.topbar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;}
+.fms-top-actions{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;}
+.fms-logout{display:inline-flex!important;align-items:center;justify-content:center;padding:7px 12px!important;border:1px solid #555!important;border-radius:4px!important;background:#202224!important;color:#fff!important;font-size:12px!important;font-weight:600!important;line-height:1.2!important;}
+.fms-logout:hover{background:#303436!important;border-color:#888!important;}
