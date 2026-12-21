@@ -804,3 +804,35 @@ html body .fms-logout:hover { background:#303436!important;border-color:#888!imp
 
 /* Hide the LC / LCFMS brand at the top-left of the navigation bar. */
 html body .sidebar .side-brand { display:none!important; }
+
+
+/* Standalone LCFMS training sign-up page. */
+.training-signup-screen{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;overflow:auto;padding:28px 16px;background:#080b10}
+.training-signup-screen.hidden{display:none!important}
+.training-signup-card{width:min(720px,100%);overflow:hidden;border:1px solid #263d55;border-radius:12px;background:#080a0e;color:#f5f8fc;box-shadow:0 22px 70px #0009}
+.training-signup-brand{padding:15px 22px;background:#101722;color:#9ebbd4;font-size:11px;font-weight:800;letter-spacing:1.6px}
+.training-signup-brand span{float:right;color:#fff}
+.training-signup-head{padding:27px 28px 22px;background:#174d78}
+.training-signup-head>span{font-size:10px;font-weight:800;letter-spacing:1.8px;color:#c1def5}
+.training-signup-head h1{margin:8px 0 3px;color:#fff;font-size:30px;line-height:1.15}
+.training-signup-head p{margin:0;color:#d4e8f8;font-size:14px}
+.training-signup-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:10px 28px 15px;background:#0d1219}
+.training-signup-info>div{padding:14px 8px;border-bottom:1px solid #202d3b}
+.training-signup-info label{display:block;margin-bottom:6px;color:#8da7bd;font-size:11px;font-weight:700}
+.training-signup-info strong{display:block;color:#f5f8fc;font-size:17px;overflow-wrap:anywhere}
+.training-signup-form-wrap{padding:22px 28px 26px;background:#080a0e}
+.training-web-signup-form{display:grid;gap:15px}
+.training-web-signup-form>label{display:grid;gap:6px;color:#e5edf5;font-size:13px;font-weight:700}
+.training-web-signup-form small{color:#8fa5b8;font-size:11px;font-weight:400}
+.training-web-signup-form input{width:100%;padding:12px 13px;border:1px solid #34495d;border-radius:6px;background:#111b26;color:#fff;font:inherit}
+.training-web-signup-form input:focus{outline:2px solid #398ac4;border-color:#398ac4}
+.training-attendance-warning{margin:2px 0;padding:13px 15px;border-left:3px solid #d59a3d;background:#17140f;color:#f1d9b0;font-size:12px;line-height:1.55}
+.training-web-actions{display:flex;gap:10px;flex-wrap:wrap}
+.training-web-actions button,.training-web-login{padding:11px 20px;border:1px solid #2e8bc9;border-radius:6px;background:#17649b;color:#fff;font-size:13px;font-weight:800;cursor:pointer}
+.training-web-actions button.withdraw{background:#172536;border-color:#46647f}
+.training-web-actions button:disabled{opacity:.42;cursor:not-allowed}
+#training-web-message,.training-full-note{margin:0;color:#b9dafa;font-size:12px}
+.training-login-required{color:#d8e3ee;font-size:13px}
+.training-back{display:block;width:100%;padding:12px;border:0;border-top:1px solid #273442;background:#111923;color:#b8cde0;cursor:pointer}
+.training-signup-loading{padding:25px;color:#c8d6e3}
+@media(max-width:560px){.training-signup-card{border-radius:8px}.training-signup-head{padding:22px 19px}.training-signup-head h1{font-size:24px}.training-signup-info{padding:8px 16px 12px;gap:0 8px}.training-signup-info strong{font-size:14px}.training-signup-form-wrap{padding:18px 17px 22px}}
