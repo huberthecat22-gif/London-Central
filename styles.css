@@ -903,3 +903,12 @@ html body .topbar{z-index:150!important}
   html body .fms-top-actions{top:2px!important;right:10px!important}
   html body .main-area{padding-top:130px!important}
 }
+/* Keep the footer pinned to the bottom of the screen on short pages. */
+html body .main-area{display:flex!important;flex-direction:column!important;min-height:100vh!important}
+html body .main-area .page-wrap{flex:1 0 auto!important}
+html body .main-footer{padding:18px 14px!important;border-top:1px solid rgba(255,255,255,.14)!important;background:rgba(5,7,9,.7)!important;flex:0 0 auto}
+html body .main-area .page-wrap{display:flex!important;flex-direction:column!important}
+html body .main-footer{margin-top:auto!important;width:100%}
+html body .main-area .page-wrap > .page.active{flex:0 0 auto}
+html body .main-area .page-wrap > .main-footer{position:static}
+html body .main-area .page-wrap::after{content:none}
