@@ -162,8 +162,14 @@ async function getTrainingPlayerCount(noticeId){
  return count||0;
 }
 async function getTrainingSignups(noticeId){
- const {data,error}=await db.from("training_notice_signups").select("attendee_name,collar_number,discord_username,signed_up_at").eq("training_notice_id",noticeId).order("signed_up_at",{ascending:true});
- if(error)throw error;
+ // Newer databases store the attendee name and collar number; older ones only have the Discord username.
+ let {data,error}=await db.from("training_notice_signups").select("attendee_name,collar_number,discord_username,signed_up_at").eq("training_notice_id",noticeId).order("signed_up_at",{ascending:true});
+ if(error){
+  console.warn("Sign-up names unavailable, falling back to Discord usernames:",error.message);
+  const fallback=await db.from("training_notice_signups").select("discord_username,signed_up_at").eq("training_notice_id",noticeId).order("signed_up_at",{ascending:true});
+  if(fallback.error)throw fallback.error;
+  data=fallback.data;
+ }
  return data||[];
 }
 async function refreshTrainingNoticeMessage(noticeId){
