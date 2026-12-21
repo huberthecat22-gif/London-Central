@@ -103,3 +103,12 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.lcfms_training_web_status(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.lcfms_training_web_status(uuid) TO authenticated;
+
+
+-- Training session details and aggregate availability are safe to display before sign-in.
+GRANT SELECT ON public.training_notices TO anon, authenticated;
+DROP POLICY IF EXISTS "Public can view training notices for sign-up" ON public.training_notices;
+CREATE POLICY "Public can view training notices for sign-up"
+  ON public.training_notices FOR SELECT TO anon, authenticated
+  USING (true);
+GRANT EXECUTE ON FUNCTION public.lcfms_training_web_status(uuid) TO anon;
