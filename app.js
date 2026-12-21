@@ -638,9 +638,14 @@ async function renderTrainingSignupPage(){
   await renderTrainingSignupPage();
   const updated=$("#training-web-message");if(updated)updated.textContent=removed?"Your place has been withdrawn.":"You were not signed up for this session.";
  });
- $("#training-web-login")?.addEventListener("click",()=>$("#discord-login")?.click());
+ $("#training-web-login")?.addEventListener("click",()=>{try{sessionStorage.setItem("lcfms_training_signup_return",id);}catch(_){}$("#discord-login")?.click();});
 }
 $("#training-signup-back")?.addEventListener("click",()=>{location.hash="#training";$("#training-signup-screen")?.classList.add("hidden");$("#portal")?.classList.remove("hidden");showPage("training");});
 window.addEventListener("hashchange",renderTrainingSignupPage);
-if(supabaseClient?.auth?.onAuthStateChange)supabaseClient.auth.onAuthStateChange(()=>{if(trainingSignupRouteId())renderTrainingSignupPage();});
+if(supabaseClient?.auth?.onAuthStateChange)supabaseClient.auth.onAuthStateChange((_event,session)=>{
+ if(session?.user)currentUser=session.user;
+ let routeId=trainingSignupRouteId();
+ if(!routeId&&session?.user){try{routeId=sessionStorage.getItem("lcfms_training_signup_return");if(routeId){sessionStorage.removeItem("lcfms_training_signup_return");history.replaceState({},document.title,location.pathname+location.search+"#training-signup/"+encodeURIComponent(routeId));}}catch(_){}}
+ if(routeId)renderTrainingSignupPage();
+});
 if(trainingSignupRouteId())renderTrainingSignupPage();
