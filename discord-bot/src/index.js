@@ -121,7 +121,7 @@ function trainingEmbed(notice,playerCount=0){
  return new EmbedBuilder()
   .setColor(0x263f56)
   .setTitle("📋 Training Notice — "+notice.module_name)
-  .setDescription("A new London Central training session has been scheduled. Use the buttons below to register or withdraw.")
+  .setDescription("Click **Sign Up** to reserve a place. Places are limited - once the session is full, sign-ups will be closed. If you are unable to attend, please withdraw to allow others to attend.\n\n[**Click here to Sign Up / Withdraw**]("+trainingSignupUrl(notice.id)+") You will be asked for your name and your collar number.")
   .addFields(
    {name:"Training module:",value:notice.module_name||"—",inline:false},
    {name:"Date:",value:date,inline:true},
@@ -135,10 +135,10 @@ function trainingEmbed(notice,playerCount=0){
   )
   .setFooter({text:"LCFMS • Training and Development"});
 }
+function trainingSignupUrl(id){return "https://lcfms.vercel.app/#training-signup/"+encodeURIComponent(id);}
 function trainingButtons(id){
  return new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId("training_signup:"+id).setLabel("Sign Up").setStyle(ButtonStyle.Success),
-  new ButtonBuilder().setCustomId("training_withdraw:"+id).setLabel("Withdraw").setStyle(ButtonStyle.Primary)
+  new ButtonBuilder().setLabel("Click here to Sign Up / Withdraw").setStyle(ButtonStyle.Link).setURL(trainingSignupUrl(id))
  );
 }
 async function getTrainingPlayerCount(noticeId){
