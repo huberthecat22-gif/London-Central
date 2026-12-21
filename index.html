@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#10151d">
-  <title>LCFMS | London Central</title><link rel="stylesheet" href="styles.css?v=nav-fit-1797352656610">
+  <title>LCFMS | London Central</title><link rel="stylesheet" href="styles.css?v=lc-home-1">
 </head>
 <body>
   <section id="public-home" class="public-screen">
@@ -64,25 +64,35 @@
       </a>
       <div class="side-label">WORKSPACE</div>
       <nav class="side-nav" aria-label="Main navigation">
-        <button class="nav-link active" data-page="dashboard"><span>▦</span>Dashboard</button>
-        <button class="nav-link player-hidden" data-page="staff"><span>♙</span>Staff management</button>
-        <button class="nav-link owner-only hidden" data-page="member-numbers"><span>№</span>Member numbers</button>
-        <button class="nav-link reviewer-only hidden" data-page="whitelist"><span>✓</span>Whitelist management</button>
-        <button class="nav-link" data-page="training"><span>▣</span>Training</button>
-        <button class="nav-link" data-page="recruitment"><span>✉</span>Recruitment</button>
-        <div class="side-label nav-section-label">OPERATIONS</div>
-        <button class="nav-link" data-page="mdt"><span>▤</span>Unit MDT</button>
-        <button class="nav-link" data-page="cad"><span>⌖</span>CAD / Dispatch</button>
-        <button class="nav-link" data-page="pnc"><span>⌕</span>PNC records</button>
-        <button class="nav-link" data-page="custody"><span>▣</span>Custody</button>
-        <button class="nav-link" data-page="hr"><span>♙</span>Human Resources</button>
-        <button class="nav-link" data-page="fleet"><span>▰</span>Fleet management</button>
-        <button class="nav-link" data-page="forms"><span>▤</span>Forms & administration</button>
-        <button class="nav-link" data-page="notifications"><span>◉</span>Notifications</button>
-        <div class="side-label nav-section-label">INFORMATION</div>
-        <button class="nav-link" data-page="announcements"><span>◉</span>Announcements</button>
-        <button class="nav-link" data-page="calendar"><span>▦</span>Calendar & events</button>
-        <button class="nav-link" data-page="documents"><span>▧</span>Reference documents</button>
+        <button class="nav-link active" data-page="dashboard">Home</button>
+        <button class="nav-link" data-page="recruitment">Careers</button>
+        <button class="nav-link" data-page="training">Training</button>
+        <div class="nav-group"><button class="nav-link nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false">Operations</button>
+          <div class="nav-drop">
+            <button class="nav-link" data-page="mdt">Unit MDT</button>
+            <button class="nav-link" data-page="cad">CAD / Dispatch</button>
+            <button class="nav-link" data-page="pnc">PNC records</button>
+            <button class="nav-link" data-page="custody">Custody</button>
+          </div></div>
+        <div class="nav-group"><button class="nav-link nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false">My FMS</button>
+          <div class="nav-drop">
+            <button class="nav-link" data-page="notifications">Notifications</button>
+            <button class="nav-link" data-page="calendar">Calendar &amp; events</button>
+            <button class="nav-link" data-page="forms">Forms &amp; administration</button>
+          </div></div>
+        <div class="nav-group"><button class="nav-link nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false">Misc</button>
+          <div class="nav-drop">
+            <button class="nav-link" data-page="announcements">Announcements</button>
+            <button class="nav-link" data-page="documents">Reference documents</button>
+            <button class="nav-link" data-page="fleet">Fleet management</button>
+            <button class="nav-link" data-page="hr">Human Resources</button>
+          </div></div>
+        <div class="nav-group player-hidden"><button class="nav-link nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false">Admin</button>
+          <div class="nav-drop">
+            <button class="nav-link player-hidden" data-page="staff">Staff management</button>
+            <button class="nav-link owner-only hidden" data-page="member-numbers">Member numbers</button>
+            <button class="nav-link reviewer-only hidden" data-page="whitelist">Whitelist management</button>
+          </div></div>
       </nav>
       <div class="sidebar-bottom">
         <div class="secure-note"><span class="status-dot"></span> Secure member access</div>

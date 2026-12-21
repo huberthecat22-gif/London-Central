@@ -836,3 +836,70 @@ html body .sidebar .side-brand { display:none!important; }
 .training-back{display:block;width:100%;padding:12px;border:0;border-top:1px solid #273442;background:#111923;color:#b8cde0;cursor:pointer}
 .training-signup-loading{padding:25px;color:#c8d6e3}
 @media(max-width:560px){.training-signup-card{border-radius:8px}.training-signup-head{padding:22px 19px}.training-signup-head h1{font-size:24px}.training-signup-info{padding:8px 16px 12px;gap:0 8px}.training-signup-info strong{font-size:14px}.training-signup-form-wrap{padding:18px 17px 22px}}
+
+
+/* London Central home: dark top bar with dropdown menus, hero background and centred logo. */
+:root{--lc-hero:radial-gradient(ellipse at 22% 8%,#1c3850 0%,#0d151d 48%,#06090c 100%)}
+html body .app-shell,
+html body .main-area{
+  background-color:#0a0c0e!important;
+  background-image:linear-gradient(rgba(5,7,9,.62),rgba(5,7,9,.88)),var(--lc-hero)!important;
+  background-size:cover!important;background-position:center top!important;background-attachment:fixed!important;
+}
+html body .app-shell > .sidebar,
+html body .sidebar#sidebar{
+  height:56px!important;min-height:56px!important;max-height:56px!important;padding:0 14px!important;gap:6px!important;
+  flex-wrap:nowrap!important;align-items:center!important;
+  background:rgba(7,8,9,.9)!important;border-bottom:1px solid rgba(255,255,255,.08)!important;
+}
+html body .sidebar .side-brand{display:flex!important;align-items:center!important;padding:0 14px 0 0!important}
+html body .sidebar .side-brand .brand-square{display:none!important}
+html body .sidebar .side-brand b{font-size:20px!important;font-weight:600!important;letter-spacing:.2px!important;color:#fff!important}
+html body .sidebar nav.side-nav{height:56px!important;flex-wrap:nowrap!important;gap:0!important;align-items:stretch!important}
+html body .sidebar nav.side-nav .nav-link{
+  height:56px!important;min-height:56px!important;max-height:56px!important;padding:0 12px!important;
+  font-size:14px!important;font-weight:400!important;border-radius:0!important;color:#e9ecef!important;
+}
+html body .sidebar nav.side-nav .nav-link:hover{background:rgba(255,255,255,.07)!important}
+html body .sidebar nav.side-nav .nav-link.active{box-shadow:inset 0 -2px #e9ecef!important}
+.nav-group{position:relative;display:flex;align-items:stretch}
+.nav-drop-toggle::after{content:"";display:inline-block;margin-left:7px;border:4px solid transparent;border-top-color:currentColor;border-bottom:0;vertical-align:middle}
+html body .sidebar nav.side-nav .nav-group:has(.nav-drop .nav-link.active) > .nav-drop-toggle{box-shadow:inset 0 -2px #e9ecef!important}
+html body .sidebar nav.side-nav .nav-group.open > .nav-drop-toggle{background:rgba(255,255,255,.07)!important}
+.nav-drop{display:none;position:absolute;top:calc(100% - 6px);left:0;min-width:210px;padding:6px 0;
+  background:#15181a;border:1px solid #2c3135;border-radius:6px;box-shadow:0 14px 34px rgba(0,0,0,.6);z-index:300}
+.nav-group.open > .nav-drop{display:block}
+html body .sidebar nav.side-nav .nav-drop .nav-link{
+  display:flex!important;width:100%!important;height:34px!important;min-height:34px!important;max-height:34px!important;
+  justify-content:flex-start!important;padding:0 18px!important;font-size:14px!important;
+}
+html body .sidebar nav.side-nav .nav-drop .nav-link.active{box-shadow:none!important;background:rgba(255,255,255,.1)!important}
+html body .main-area{padding-top:56px!important}
+html body .topbar{top:56px!important}
+html body .fms-top-actions{top:-46px!important;right:16px!important}
+html body .fms-home-brand{padding:34px 12px 18px!important}
+html body .fms-logo:before{content:"LONDON CENTRAL";font-size:36px!important;font-weight:800!important;letter-spacing:.5px!important;text-shadow:0 2px 10px #000}
+html body .fms-logo small{font-size:10px!important;letter-spacing:4px!important;margin-top:2px;color:#cfd6dc}
+html body .fms-home-brand h1{font-size:36px!important;margin-top:14px!important}
+html body .page-wrap{padding:0 8px 30px!important}
+html body .fms-home-card{background:rgba(24,27,31,.93)!important;border-color:#3b4247!important}
+html body .fms-home-card-body{background:transparent!important}
+html body .fms-home-card>header{background:#183c5c!important;border-bottom:1px solid #2f5677!important;font-size:15px!important}
+@media(max-width:850px){
+  html body .app-shell > .sidebar,html body .sidebar#sidebar{height:auto!important;max-height:none!important;min-height:48px!important;flex-wrap:wrap!important;justify-content:center!important;padding:4px 6px!important}
+  html body .sidebar .side-brand{display:none!important}
+  html body .sidebar nav.side-nav{height:auto!important;flex:1 1 100%!important;flex-wrap:wrap!important;justify-content:center!important}
+  html body .sidebar nav.side-nav .nav-link{height:38px!important;min-height:38px!important;max-height:38px!important;padding:0 9px!important;font-size:12px!important}
+  html body .main-area{padding-top:92px!important}
+  html body .topbar{top:92px!important}
+  html body .fms-home-brand h1{font-size:26px!important}
+  html body .fms-logo:before{font-size:28px!important}
+  .nav-drop{max-width:calc(100vw - 16px)}
+}
+html body .topbar{z-index:150!important}
+@media(max-width:850px){html body .app-shell > .sidebar,html body .sidebar#sidebar{transform:none!important}}
+@media(max-width:850px){
+  html body .topbar{top:88px!important;z-index:90!important}
+  html body .fms-top-actions{top:2px!important;right:10px!important}
+  html body .main-area{padding-top:130px!important}
+}

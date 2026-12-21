@@ -197,6 +197,11 @@ $("#login-form").addEventListener("submit", async (event) => {
 });
 document.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => showPage(button.dataset.page)));
 $("#mobile-menu").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
+function closeNavGroups(except){document.querySelectorAll(".nav-group.open").forEach(g=>{if(g!==except){g.classList.remove("open");g.querySelector(".nav-drop-toggle")?.setAttribute("aria-expanded","false");}});}
+document.querySelectorAll(".nav-drop-toggle").forEach(btn=>btn.addEventListener("click",e=>{e.stopPropagation();const g=btn.closest(".nav-group");closeNavGroups(g);const open=g.classList.toggle("open");btn.setAttribute("aria-expanded",String(open));}));
+document.querySelectorAll(".nav-drop .nav-link").forEach(btn=>btn.addEventListener("click",()=>closeNavGroups()));
+document.addEventListener("click",()=>closeNavGroups());
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeNavGroups();});
 async function performFmsLogout(){
   if(!supabaseClient){showPublicView("public-home");return;}
   const isDiscordPlayer=currentUser?.app_metadata?.provider==="discord"&&currentProfileRole==="player";
