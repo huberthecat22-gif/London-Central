@@ -82,3 +82,24 @@ REVOKE ALL ON FUNCTION public.lcfms_training_web_signup(uuid,text,text) FROM PUB
 REVOKE ALL ON FUNCTION public.lcfms_training_web_withdraw(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.lcfms_training_web_signup(uuid,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.lcfms_training_web_withdraw(uuid) TO authenticated;
+
+
+CREATE OR REPLACE FUNCTION public.lcfms_training_web_status(p_training_notice_id uuid)
+RETURNS TABLE(signup_count integer, is_signed_up boolean)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+DECLARE v_discord_id text;
+BEGIN
+  IF auth.uid() IS NULL OR COALESCE(auth.jwt()->'app_metadata'->>'provider','') <> 'discord' THEN
+    RETURN QUERY SELECT (SELECT count(*)::integer FROM public.training_notice_signups WHERE training_notice_id=p_training_notice_id), false;
+    RETURN;
+  END IF;
+  v_discord_id := COALESCE(auth.jwt()->'user_metadata'->>'provider_id',auth.jwt()->'user_metadata'->>'sub');
+  RETURN QUERY SELECT
+    (SELECT count(*)::integer FROM public.training_notice_signups WHERE training_notice_id=p_training_notice_id),
+    EXISTS(SELECT 1 FROM public.training_notice_signups WHERE training_notice_id=p_training_notice_id AND discord_user_id=v_discord_id);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.lcfms_training_web_status(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.lcfms_training_web_status(uuid) TO authenticated;
