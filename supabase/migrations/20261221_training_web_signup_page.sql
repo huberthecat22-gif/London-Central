@@ -35,7 +35,7 @@ BEGIN
   SELECT role INTO v_role FROM public.profiles
    WHERE id=auth.uid() AND discord_user_id=v_discord_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Your LCFMS account could not be verified.'; END IF;
-  IF v_role='player' AND NOT EXISTS (
+  IF v_role IN ('player','member') AND NOT EXISTS (
     SELECT 1 FROM public.whitelist_applications
      WHERE discord_user_id=v_discord_id AND status='approved'
   ) THEN
