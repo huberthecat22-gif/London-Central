@@ -602,14 +602,13 @@ async function renderTrainingSignupPage(){
  if(!supabaseClient){host.textContent="The LCFMS database is not available.";return;}
  const {data:notice,error}=await supabaseClient.from("training_notices").select("id,module_name,training_date,training_time,prerequisites,maximum_trainees,trainers,location").eq("id",id).maybeSingle();
  if(error||!notice){host.textContent="This training session could not be found or is no longer available.";return;}
- const {count,error:countError}=await supabaseClient.from("training_notice_signups").select("id",{count:"exact",head:true}).eq("training_notice_id",id);
+ const {data:statusRows,error:countError}=await supabaseClient.rpc("lcfms_training_web_status",{p_training_notice_id:id});
  if(countError){host.textContent="Could not load sign-up availability: "+esc(countError.message);return;}
- const signedCount=count||0,max=Number(notice.maximum_trainees||0),full=max>0&&signedCount>=max;
+ const statusRow=Array.isArray(statusRows)?statusRows[0]:statusRows;
+ const signedCount=Number(statusRow?.signup_count||0),max=Number(notice.maximum_trainees||0),full=max>0&&signedCount>=max;
  const sessionDate=notice.training_date?new Date(notice.training_date+"T00:00:00").toLocaleDateString("en-GB"):"—";
  const time=String(notice.training_time||"").slice(0,5)||"—";
- const userId=trainingSignupDiscordId();
- let already=false;
- if(userId){const {data}=await supabaseClient.from("training_notice_signups").select("id").eq("training_notice_id",id).eq("discord_user_id",userId).maybeSingle();already=!!data;}
+ const userId=trainingSignupDiscordId(),already=!!statusRow?.is_signed_up;
  host.innerHTML='<header class="training-signup-head"><span>TRAINING SIGN-UP</span><h1>'+esc(notice.module_name)+'</h1><p>Training sign-up</p></header>'+
  '<div class="training-signup-info">'+
  '<div><label>When</label><strong>'+esc(time)+' · '+esc(sessionDate)+'</strong></div>'+
