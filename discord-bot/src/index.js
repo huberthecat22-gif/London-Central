@@ -114,26 +114,41 @@ async function syncWhitelistReviewerRole(){
 }
 
 
-const TRAINING_CHANNEL_ID=process.env.DISCORD_TRAINING_CHANNEL_ID||"1562246158472978462";
-function trainingEmbed(notice,playerCount=0){
- const date=notice.training_date?new Date(notice.training_date+"T00:00:00").toLocaleDateString("en-GB"):"Not set";
- const time=String(notice.training_time||"").slice(0,5)||"Not set";
+// Training notices are always posted to this channel (https://discord.com/channels/1562199577036193844/1562246158472978462).
+const TRAINING_CHANNEL_ID="1562246158472978462";
+function londonUnix(dateStr,timeStr){
+ if(!dateStr)return null;
+ const [y,m,d]=String(dateStr).split("-").map(Number);
+ const [hh,mm]=String(timeStr||"00:00").slice(0,5).split(":").map(Number);
+ const guess=Date.UTC(y,m-1,d,hh||0,mm||0);
+ const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",hour12:false,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).formatToParts(new Date(guess));
+ const get=t=>Number(parts.find(p=>p.type===t).value);
+ const asLondon=Date.UTC(get("year"),get("month")-1,get("day"),get("hour")%24,get("minute"));
+ return Math.floor((guess-(asLondon-guess))/1000);
+}
+function trainingSignedUpText(signups){
+ if(!signups.length)return "-";
+ let text=signups.map(s=>(s.attendee_name||s.discord_username||"Unknown")+(s.collar_number?" ("+s.collar_number+")":"")).join("\n");
+ if(text.length>1000)text=text.slice(0,990).replace(/\n[^\n]*$/,"")+"\n…";
+ return text;
+}
+function trainingEmbed(notice,signups=[]){
+ const unix=londonUnix(notice.training_date,notice.training_time);
+ const fields=[
+  {name:"When",value:unix?"<t:"+unix+":F>":"Not set",inline:false},
+  {name:"Location to Meet",value:notice.location||"Waiting Room",inline:false},
+  {name:"Trainer(s)",value:notice.trainers||"—",inline:false}
+ ];
+ if(notice.prerequisites&&!/^\s*(none|n\/a)?\s*$/i.test(notice.prerequisites))fields.push({name:"Prerequisites",value:notice.prerequisites,inline:false});
+ if(!notice.observers_na&&notice.observers)fields.push({name:"Observer(s)",value:notice.observers,inline:false});
+ fields.push({name:"Places",value:signups.length+"/"+(notice.maximum_trainees??"—"),inline:false});
+ fields.push({name:"Signed Up",value:trainingSignedUpText(signups),inline:false});
  return new EmbedBuilder()
-  .setColor(0x263f56)
-  .setTitle("📋 Training Notice — "+notice.module_name)
-  .setDescription("Click **Sign Up** to reserve a place. Places are limited - once the session is full, sign-ups will be closed. If you are unable to attend, please withdraw to allow others to attend.\n\n[**Click here to Sign Up / Withdraw**]("+trainingSignupUrl(notice.id)+") You will be asked for your name and your collar number.")
-  .addFields(
-   {name:"Training module:",value:notice.module_name||"—",inline:false},
-   {name:"Date:",value:date,inline:true},
-   {name:"Time:",value:time,inline:true},
-   {name:"Prerequisites:",value:notice.prerequisites||"None",inline:false},
-   {name:"Players:",value:`${playerCount} / ${notice.maximum_trainees??"—"}`,inline:true},
-   {name:"Maximum trainees:",value:String(notice.maximum_trainees??"—"),inline:true},
-   {name:"Trainer(s):",value:notice.trainers||"—",inline:false},
-   {name:"Observer(s):",value:notice.observers_na?"N/A":(notice.observers||"—"),inline:false},
-   {name:"Location for training:",value:notice.location||"Waiting Room",inline:false}
-  )
-  .setFooter({text:"LCFMS • Training and Development"});
+  .setColor(0x3b8fd9)
+  .setTitle(notice.module_name||"Training")
+  .setDescription("Click **Sign Up** to reserve a place. Places are limited - once the session is full, sign-ups will be closed. If you are unable to attend, please withdraw to allow others to attend.\n\n**["+"Click here to Sign Up / Withdraw]("+trainingSignupUrl(notice.id)+")**\nYou will be asked for your name (written like **M.Fletcher**) and your collar number.")
+  .addFields(fields)
+  .setFooter({text:"London Central • Learning & Development"});
 }
 function trainingSignupUrl(id){return "https://lcfms.vercel.app/#training-signup/"+encodeURIComponent(id);}
 function trainingButtons(id){
@@ -146,18 +161,23 @@ async function getTrainingPlayerCount(noticeId){
  if(error)throw error;
  return count||0;
 }
+async function getTrainingSignups(noticeId){
+ const {data,error}=await db.from("training_notice_signups").select("attendee_name,collar_number,discord_username,signed_up_at").eq("training_notice_id",noticeId).order("signed_up_at",{ascending:true});
+ if(error)throw error;
+ return data||[];
+}
 async function refreshTrainingNoticeMessage(noticeId){
  const {data:notice,error}=await db.from("training_notices")
   .select("id,module_name,training_date,training_time,prerequisites,maximum_trainees,trainers,observers,observers_na,location,discord_message_id,discord_channel_id")
   .eq("id",noticeId).maybeSingle();
  if(error)throw error;
  if(!notice?.discord_message_id||!notice.discord_channel_id)return;
- const count=await getTrainingPlayerCount(noticeId);
+ const signups=await getTrainingSignups(noticeId);
  const channel=await client.channels.fetch(notice.discord_channel_id);
  if(!channel||!channel.isTextBased())throw new Error("Training notice channel is unavailable.");
  const message=await channel.messages.fetch(notice.discord_message_id);
- await message.edit({embeds:[trainingEmbed(notice,count)],components:[trainingButtons(noticeId)]});
- console.log("Training player counter updated:",noticeId,count);
+ await message.edit({embeds:[trainingEmbed(notice,signups)],components:[trainingButtons(noticeId)]});
+ console.log("Training player counter updated:",noticeId,signups.length);
 }
 async function publishPendingTrainingNotices(){
  const {data:notices,error}=await db.from("training_notices")
@@ -169,14 +189,34 @@ async function publishPendingTrainingNotices(){
  if(!channel||!channel.isTextBased())throw new Error("Training notices channel is unavailable or not a text channel.");
  for(const notice of notices){
   try{
-   const playerCount=await getTrainingPlayerCount(notice.id);
-   const message=await channel.send({embeds:[trainingEmbed(notice,playerCount)],components:[trainingButtons(notice.id)]});
+   const signups=await getTrainingSignups(notice.id);
+   const message=await channel.send({embeds:[trainingEmbed(notice,signups)],components:[trainingButtons(notice.id)]});
    const {error:updateError}=await db.from("training_notices").update({
     discord_message_id:message.id,discord_channel_id:channel.id
    }).eq("id",notice.id).is("discord_message_id",null);
    if(updateError)throw updateError;
    console.log("Training notice published to Discord:",notice.id,message.id);
   }catch(error){console.error("Training notice publish failed:",notice.id,error.message);}
+ }
+}
+const trainingEmbedCache=new Map();
+// Website sign-ups do not go through Discord buttons, so keep the Places and Signed Up fields current.
+async function refreshChangedTrainingNotices(){
+ const since=new Date(Date.now()-2*86400000).toISOString().slice(0,10);
+ const {data:notices,error}=await db.from("training_notices")
+  .select("id,module_name,training_date,training_time,prerequisites,maximum_trainees,trainers,observers,observers_na,location,discord_message_id,discord_channel_id")
+  .not("discord_message_id","is",null).gte("training_date",since).limit(50);
+ if(error)throw error;
+ for(const notice of notices||[]){
+  try{
+   const signups=await getTrainingSignups(notice.id);
+   const key=JSON.stringify(signups.map(x=>[x.attendee_name,x.collar_number,x.discord_username]));
+   if(trainingEmbedCache.get(notice.id)===key)continue;
+   const channel=await client.channels.fetch(notice.discord_channel_id);
+   const message=await channel.messages.fetch(notice.discord_message_id);
+   await message.edit({embeds:[trainingEmbed(notice,signups)],components:[trainingButtons(notice.id)]});
+   trainingEmbedCache.set(notice.id,key);
+  }catch(err){console.error("Training notice refresh failed:",notice.id,err.message);}
  }
 }
 async function handleTrainingButton(interaction){
@@ -284,6 +324,7 @@ client.once(Events.ClientReady,async ready=>{
  setInterval(()=>processPendingNicknameUpdates().catch(error=>console.error("Pending nickname sync failed",error.message)),10000);
  // Publish website-created training notices to the configured Discord channel.
  await publishPendingTrainingNotices().catch(error=>console.error("Initial training notice publish failed:",error.message));
+ setInterval(()=>refreshChangedTrainingNotices().catch(error=>console.error("Training notice refresh scan failed:",error.message)),30000);
  setInterval(()=>publishPendingTrainingNotices().catch(error=>console.error("Training notice publish failed:",error.message)),10000);
  setInterval(()=>syncWhitelistReviewerRole().catch(error=>console.error("Whitelist reviewer role sync failed:",error.message)),60000);
  setInterval(()=>syncTrainingNoticeCreatorRoles().catch(error=>console.error("Training notice role sync failed:",error.message)),60000);
