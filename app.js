@@ -580,3 +580,68 @@ document.querySelectorAll("[data-notification-target]").forEach(b=>b.addEventLis
  $("#notification-popover")?.classList.remove("hidden");
  $("#notification-toggle")?.setAttribute("aria-expanded","true");
 }));
+
+
+/* Public training sign-up page opened from the training notice link. */
+function trainingSignupDiscordId(){
+ const identity=(currentUser?.identities||[]).find(x=>x.provider==="discord");
+ return identity?.identity_data?.provider_id||identity?.identity_data?.sub||currentUser?.user_metadata?.provider_id||currentUser?.user_metadata?.sub||null;
+}
+function trainingSignupRouteId(){
+ const match=location.hash.match(/^#training-signup\/([^?&]+)/);
+ return match?decodeURIComponent(match[1]):null;
+}
+async function renderTrainingSignupPage(){
+ const id=trainingSignupRouteId(),screen=$("#training-signup-screen"),portal=$("#portal"),home=$("#public-home"),login=$("#login"),whitelist=$("#public-whitelist");
+ if(!screen)return;
+ if(!id){screen.classList.add("hidden");return;}
+ screen.classList.remove("hidden");
+ portal?.classList.add("hidden");home?.classList.add("hidden");login?.classList.add("hidden");whitelist?.classList.add("hidden");
+ const host=$("#training-signup-content");
+ host.innerHTML='<p class="training-signup-loading">Loading training details…</p>';
+ if(!supabaseClient){host.textContent="The LCFMS database is not available.";return;}
+ const {data:notice,error}=await supabaseClient.from("training_notices").select("id,module_name,training_date,training_time,prerequisites,maximum_trainees,trainers,location").eq("id",id).maybeSingle();
+ if(error||!notice){host.textContent="This training session could not be found or is no longer available.";return;}
+ const {count,error:countError}=await supabaseClient.from("training_notice_signups").select("id",{count:"exact",head:true}).eq("training_notice_id",id);
+ if(countError){host.textContent="Could not load sign-up availability: "+esc(countError.message);return;}
+ const signedCount=count||0,max=Number(notice.maximum_trainees||0),full=max>0&&signedCount>=max;
+ const sessionDate=notice.training_date?new Date(notice.training_date+"T00:00:00").toLocaleDateString("en-GB"):"—";
+ const time=String(notice.training_time||"").slice(0,5)||"—";
+ const userId=trainingSignupDiscordId();
+ let already=false;
+ if(userId){const {data}=await supabaseClient.from("training_notice_signups").select("id").eq("training_notice_id",id).eq("discord_user_id",userId).maybeSingle();already=!!data;}
+ host.innerHTML='<header class="training-signup-head"><span>TRAINING SIGN-UP</span><h1>'+esc(notice.module_name)+'</h1><p>Training sign-up</p></header>'+
+ '<div class="training-signup-info">'+
+ '<div><label>When</label><strong>'+esc(time)+' · '+esc(sessionDate)+'</strong></div>'+
+ '<div><label>Location</label><strong>'+esc(notice.location||"Waiting Room")+'</strong></div>'+
+ '<div><label>Trainer(s)</label><strong>'+esc(notice.trainers||"—")+'</strong></div>'+
+ '<div><label>Prerequisites</label><strong>'+esc(notice.prerequisites||"None stated")+'</strong></div>'+
+ '<div><label>Places</label><strong>'+esc(String(max||"—"))+'</strong></div>'+
+ '<div><label>Signed up</label><strong>'+esc(String(signedCount))+' / '+esc(String(max||"—"))+'</strong></div></div>'+
+ '<div class="training-signup-form-wrap">'+
+ (userId?'<form id="training-web-signup-form" class="training-web-signup-form"><label>Your name *<small>Capital initial, a dot, then your surname. No spaces.</small><input name="attendee_name" required maxlength="60" placeholder="J.Smith" pattern="[A-Z]\\.[A-Za-z\'-]+" title="Use a capital initial, dot, then surname, with no spaces."></label><label>Collar number *<small>Up to 4 digits. Command ranks add a letter suffix (e.g. 322L).</small><input name="collar_number" required maxlength="5" placeholder="1234 or 322L" pattern="[0-9]{1,4}[A-Za-z]?" title="Up to 4 digits and an optional letter."></label><p class="training-attendance-warning"><b>Attendance warning:</b> If you sign up and do not show up 3 times, you will be training banned for 7 days. If you cannot attend, withdraw your place here so someone else can have it.</p><div class="training-web-actions"><button type="submit" '+(full||already?'disabled':'')+'>Sign up</button><button type="button" id="training-web-withdraw" class="withdraw" '+(!already?'disabled':'')+'>Withdraw my place</button></div><p id="training-web-message" role="status"></p></form>':'<p class="training-login-required">Sign in with your approved Discord account to reserve or withdraw a place.</p><button id="training-web-login" class="training-web-login" type="button">Sign in with Discord</button>')+
+ (full?'<p class="training-full-note">This session is full. Sign-ups are closed.</p>':'')+'</div>';
+ $("#training-web-signup-form")?.addEventListener("submit",async e=>{
+  e.preventDefault();const form=e.currentTarget,msg=$("#training-web-message"),btn=form.querySelector('[type="submit"]');btn.disabled=true;msg.textContent="Submitting…";
+  const {data:result,error:rpcError}=await supabaseClient.rpc("lcfms_training_web_signup",{p_training_notice_id:id,p_attendee_name:form.elements.attendee_name.value.trim(),p_collar_number:form.elements.collar_number.value.trim()});
+  if(rpcError){msg.textContent=rpcError.message;btn.disabled=false;return;}
+  if(result==="full"){msg.textContent="This session is full. Sign-ups are closed.";btn.disabled=true;return;}
+  if(result==="already_signed_up"){msg.textContent="You are already signed up for this session.";btn.disabled=true;return;}
+  if(result!=="signed_up"){msg.textContent="This training session is no longer available.";btn.disabled=false;return;}
+  msg.textContent="Your place is reserved. You are signed up!";
+  await renderTrainingSignupPage();
+  const updated=$("#training-web-message");if(updated)updated.textContent="Your place is reserved. You are signed up!";
+ });
+ $("#training-web-withdraw")?.addEventListener("click",async()=>{
+  const btn=$("#training-web-withdraw"),msg=$("#training-web-message");btn.disabled=true;msg.textContent="Withdrawing…";
+  const {data:removed,error:rpcError}=await supabaseClient.rpc("lcfms_training_web_withdraw",{p_training_notice_id:id});
+  if(rpcError){msg.textContent=rpcError.message;btn.disabled=false;return;}
+  await renderTrainingSignupPage();
+  const updated=$("#training-web-message");if(updated)updated.textContent=removed?"Your place has been withdrawn.":"You were not signed up for this session.";
+ });
+ $("#training-web-login")?.addEventListener("click",()=>$("#discord-login")?.click());
+}
+$("#training-signup-back")?.addEventListener("click",()=>{location.hash="#training";$("#training-signup-screen")?.classList.add("hidden");$("#portal")?.classList.remove("hidden");showPage("training");});
+window.addEventListener("hashchange",renderTrainingSignupPage);
+if(supabaseClient?.auth?.onAuthStateChange)supabaseClient.auth.onAuthStateChange(()=>{if(trainingSignupRouteId())renderTrainingSignupPage();});
+if(trainingSignupRouteId())renderTrainingSignupPage();
