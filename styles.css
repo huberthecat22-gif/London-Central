@@ -912,3 +912,9 @@ html body .main-footer{margin-top:auto!important;width:100%}
 html body .main-area .page-wrap > .page.active{flex:0 0 auto}
 html body .main-area .page-wrap > .main-footer{position:static}
 html body .main-area .page-wrap::after{content:none}
+/* The Training page needs its heading row visible so the Create training notice button can show. */
+html body #page-training > .page-heading{display:flex!important;justify-content:space-between;align-items:center;gap:12px;margin:18px 4px 14px!important}
+html body #page-training > .page-heading h1{font-size:24px!important;margin:4px 0 2px!important}
+html body #page-training > .page-heading p{font-size:12px!important}
+html body #create-training-notice{padding:10px 16px!important;border-radius:6px!important;white-space:nowrap}
+html body #create-training-notice.hidden{display:none!important}
