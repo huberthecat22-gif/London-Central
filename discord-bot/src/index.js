@@ -188,32 +188,84 @@ async function refreshTrainingNoticeMessage(noticeId){
  console.log("Training player counter updated:",noticeId,signups.length);
 }
 
-const RECRUITMENT_ROUTING_BUILD="title-prefix-routing-v5-message-recovery";
+const RECRUITMENT_ROUTING_BUILD="grouped-directory-v6";
 console.log("LCFMS recruitment routing build:",RECRUITMENT_ROUTING_BUILD);
 const RECRUITMENT_CHANNEL_ID="1563251030567682068";
 const RECRUITMENT_MESSAGE_KEY="recruitment_directory";
+const RECRUITMENT_LINK="https://lcfms-git-main-lc-22a5.vercel.app/#recruitment";
+// logo: optional image address for each service's thumbnail (set on the host). Left blank = no picture.
 const RECRUITMENT_SERVICES=[
- {key:"MPS",name:"Metropolitan Police Service",colour:0x3288c8},
- {key:"LFB",name:"London Fire Brigade",colour:0xc83232},
- {key:"LAS",name:"London Ambulance Service",colour:0x29994b}
+ {key:"MPS",name:"Metropolitan Police Service",colour:0x3288c8,logo:process.env.MPS_LOGO_URL,match:/\b(MPS|MET|METROPOLITAN)\b/i,
+  divisions:["Met Operations","Specialist Operations","Frontline Policing"]},
+ {key:"LFB",name:"London Fire Brigade",colour:0xc83232,logo:process.env.LFB_LOGO_URL,match:/\b(LFB|FIRE BRIGADE)\b/i,divisions:[null]},
+ {key:"LAS",name:"London Ambulance Service",colour:0x29994b,logo:process.env.LAS_LOGO_URL,match:/\b(LAS|AMBULANCE SERVICE)\b/i,divisions:[null]}
 ];
+const COMMAND_TITLE=/\b(sergeant|inspector|superintendent|commander|commissioner|chief|sub[- ]officer|station officer|divisional officer|watch manager|crew manager|station manager|group manager|operations manager|team leader)\b/i;
+// The service named first in the title wins. Null when the title names none of them.
 function recruitmentServiceFromTitle(title){
- // Ignore invisible leading characters, then read the actual title prefix.
- const clean=String(title||"").replace(/[\u200B-\u200D\uFEFF]/g,"").trimStart().toUpperCase();
- if(clean.startsWith("MPS"))return "MPS";
- if(clean.startsWith("LFB"))return "LFB";
- if(clean.startsWith("LAS"))return "LAS";
- return null;
+ const clean=String(title||"").replace(/[\u200B-\u200D\uFEFF]/g,"");
+ let best=null;
+ for(const service of RECRUITMENT_SERVICES){
+  const found=service.match.exec(clean);
+  if(found&&(!best||found.index<best.index))best={key:service.key,index:found.index};
+ }
+ return best?best.key:null;
+}
+function policeDivision(title){
+ if(/\bMO19\b|\bSO\d+\b|firearm|armed|protection command|specialist operations/i.test(title))return "Specialist Operations";
+ if(/\bMO\d+\b|met operations/i.test(title))return "Met Operations";
+ return "Frontline Policing";
+}
+// Ambulance careers are separated into tiers by a dashed line.
+function ambulanceTier(title){
+ if(/\bHART\b/i.test(title))return 3;
+ if(/\bEOC\b|operations centre|dispatch|call handler/i.test(title))return 4;
+ if(/responder|technician|\bEMT\b/i.test(title)&&!/singular|\bFRU\b|\bMRU\b|\bCRU\b/i.test(title))return 1;
+ return 2;
+}
+function recruitmentLine(item){
+ let title=String(item.title||"Career Opportunity").trim().replace(/^(MPS|MET|LFB|LAS)\s*[|:\-–—]\s*/i,"");
+ const starred=/\*$/.test(title);
+ title=title.replace(/\*+$/,"").trim().slice(0,100).replace(/[\[\]]/g,"").replace(/([\\*_`~|])/g,"\\$1");
+ return "**["+title+"]("+RECRUITMENT_LINK+")**"+(starred?"\\*":"");
+}
+function recruitmentServiceText(service,items){
+ const sorted=[...items].sort((x,y)=>String(x.title).localeCompare(String(y.title),"en",{numeric:true}));
+ return service.divisions.map(division=>{
+  const mine=division?sorted.filter(x=>policeDivision(x.title)===division):sorted;
+  const command=mine.filter(x=>COMMAND_TITLE.test(x.title)).map(recruitmentLine);
+  const specialists=mine.filter(x=>!COMMAND_TITLE.test(x.title));
+  let specialist;
+  if(service.key==="LAS"){
+   specialist=[1,2,3,4].map(tier=>specialists.filter(x=>ambulanceTier(x.title)===tier).map(recruitmentLine).join("\n"))
+    .filter(Boolean).join("\n----------------------------------------\n").split("\n").filter(Boolean);
+  }else specialist=specialists.map(recruitmentLine);
+  return (division?"## "+division+"\n":"")
+   +["__Command Positions__",...command].join("\n")+"\n\n"
+   +["__Specialist Careers/Qualifications__",...specialist].join("\n");
+ }).join("\n\n");
 }
 function recruitmentDirectoryEmbeds(opportunities){
- return RECRUITMENT_SERVICES.map(service=>{
-  // Routing is based ONLY on the first letters of the opportunity title.
-  const items=opportunities.filter(x=>recruitmentServiceFromTitle(x.title)===service.key);
-  console.log("[LCFMS recruitment directory]",RECRUITMENT_ROUTING_BUILD,service.key,"titles:",items.map(x=>x.title));
-  const description=items.length?items.map(x=>"• ["+String(x.title||"Career Opportunity").replace(/[\[\]()*_`~|]/g,"").slice(0,160)+"](https://lcfms-git-main-lc-22a5.vercel.app)").join("\n"):"No current opportunities";
-  return new EmbedBuilder().setColor(service.colour).setTitle(service.name).setDescription(description.slice(0,1800));
+ const texts=RECRUITMENT_SERVICES.map(service=>recruitmentServiceText(service,
+  opportunities.filter(x=>(recruitmentServiceFromTitle(x.title)||x.service||"MPS")===service.key)));
+ // Discord allows 6000 characters per message: shorten the longest section, a whole line at a time.
+ const hidden=[0,0,0];
+ const lines=texts.map(t=>t.split("\n"));
+ const length=i=>lines[i].join("\n").length;
+ while(length(0)+length(1)+length(2)>5600||Math.max(length(0),length(1),length(2))>3900){
+  const i=[0,1,2].reduce((a,b)=>length(b)>length(a)?b:a);
+  const last=lines[i].map(l=>l.startsWith("**[")).lastIndexOf(true);
+  if(last<0)break;
+  lines[i].splice(last,1);hidden[i]++;
+ }
+ return RECRUITMENT_SERVICES.map((service,i)=>{
+  const more=hidden[i]?"\n\n[+"+hidden[i]+" more on LCFMS]("+RECRUITMENT_LINK+")":"";
+  const embed=new EmbedBuilder().setColor(service.colour).setAuthor({name:service.name}).setDescription(lines[i].join("\n")+more);
+  if(/^https:\/\//i.test(service.logo||""))embed.setThumbnail(service.logo);
+  return embed;
  });
 }
+let recruitmentLastMessage=null,recruitmentLastPayload=null;
 async function publishPendingRecruitmentOpportunities(){
  const {data:opportunities,error}=await db.from("recruitment_opportunities")
   .select("id,title,service,opens_at,closes_at,discord_message_id,discord_channel_id")
@@ -223,10 +275,10 @@ async function publishPendingRecruitmentOpportunities(){
  // opportunities that were previously stored under the wrong service.
  for(const item of opportunities||[]){
   const service=recruitmentServiceFromTitle(item.title);
-  if(service && item.service!==service.key){
-   const {error:updateError}=await db.from("recruitment_opportunities").update({service:service.key}).eq("id",item.id);
+  if(service && item.service!==service){
+   const {error:updateError}=await db.from("recruitment_opportunities").update({service}).eq("id",item.id);
    if(updateError)console.error("Recruitment department correction failed:",item.id,updateError.message);
-   else item.service=service.key;
+   else item.service=service;
   }
  }
  const now=Date.now();
@@ -244,7 +296,10 @@ async function publishPendingRecruitmentOpportunities(){
   catch(e){if(e.code!==10008&&e.code!==10003)throw e;}
  }
  const payload={embeds:recruitmentDirectoryEmbeds(open)};
- if(directoryMessage){
+ const payloadKey=JSON.stringify(payload.embeds.map(e=>e.toJSON()));
+ if(directoryMessage&&directoryMessage.id===recruitmentLastMessage&&payloadKey===recruitmentLastPayload){
+  // Nothing changed since the last update.
+ }else if(directoryMessage){
   try{
    await directoryMessage.edit(payload);
   }catch(editError){
@@ -259,6 +314,7 @@ async function publishPendingRecruitmentOpportunities(){
   const {error:saveError}=await db.from("lcfms_bot_messages").upsert({message_key:RECRUITMENT_MESSAGE_KEY,message_id:directoryMessage.id,channel_id:channel.id,updated_at:new Date().toISOString()},{onConflict:"message_key"});
   if(saveError)throw saveError;
  }
+ recruitmentLastMessage=directoryMessage.id;recruitmentLastPayload=payloadKey;
  // Remove messages created by the older one-message-per-opportunity publisher.
  for(const item of opportunities||[]){
   if(!item.discord_message_id)continue;
