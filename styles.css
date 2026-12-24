@@ -918,3 +918,10 @@ html body #page-training > .page-heading h1{font-size:24px!important;margin:4px 
 html body #page-training > .page-heading p{font-size:12px!important}
 html body #create-training-notice{padding:10px 16px!important;border-radius:6px!important;white-space:nowrap}
 html body #create-training-notice.hidden{display:none!important}
+
+/* Announcements (Discord-managed) */
+.announcement-list{display:grid;gap:14px}
+.announcement-item{border:1px solid rgba(255,255,255,.14);border-left:4px solid #3b8fd9;border-radius:8px;padding:16px 18px;background:rgba(10,24,64,.55)}
+.announcement-item h3{margin:0 0 4px;font-size:1.1rem}
+.announcement-meta{margin:0 0 10px;font-size:.82rem;opacity:.7}
+.announcement-body{line-height:1.55;overflow-wrap:anywhere}

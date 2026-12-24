@@ -131,6 +131,7 @@ async function showPage(page) {
   if(page==="training"){await setupTrainingNoticeAccess();loadTrainingNotices();}
   if(page==="recruitment"){setupRecruitmentAccess();loadRecruitmentOpportunities();loadMyRecruitmentApplications();}
   if(page==="member-numbers"){await loadMemberNumbers();}
+  if(page==="announcements"){loadAnnouncements();}
 }
 async function loadProfile(user, openPortal = false, staffOnly = false) {
   currentUser = user;
@@ -654,3 +655,14 @@ if(supabaseClient?.auth?.onAuthStateChange)supabaseClient.auth.onAuthStateChange
  if(routeId)renderTrainingSignupPage();
 });
 if(trainingSignupRouteId())renderTrainingSignupPage();
+
+// Announcements are created and managed from the Discord bot; the website only displays the published ones.
+async function loadAnnouncements(){
+ const host=$("#notice-list");if(!host||!supabaseClient)return;
+ host.className="empty-state";host.textContent="Loading announcements…";
+ const {data,error}=await supabaseClient.from("announcements").select("id,title,body,author_name,published_at,created_at").eq("published",true).order("published_at",{ascending:false,nullsFirst:false}).limit(50);
+ if(error){host.textContent="Could not load announcements: "+error.message;return;}
+ if(!data?.length){host.textContent="There are no announcements at the moment.";return;}
+ host.className="announcement-list";
+ host.innerHTML=data.map(a=>'<article class="announcement-item"><h3>'+esc(a.title)+'</h3><p class="announcement-meta">'+esc(a.author_name||"LCFMS Management")+' • '+new Date(a.published_at||a.created_at).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short"})+'</p><div class="announcement-body">'+esc(a.body).replace(/\n/g,"<br>")+'</div></article>').join("");
+}
