@@ -128,7 +128,7 @@ function londonUnix(dateStr,timeStr){
 }
 function trainingSignedUpText(signups){
  if(!signups.length)return "-";
- let text=signups.map(s=>(s.attendee_name||s.discord_username||"Unknown")+(s.collar_number?" ("+s.collar_number+")":"")).join("\n");
+ let text=signups.map(s=>(s.attendee_name||s.discord_username||"Unknown")+(s.collar_number?" ["+s.collar_number+"]":"")).join("\n");
  if(text.length>1000)text=text.slice(0,990).replace(/\n[^\n]*$/,"")+"\n…";
  return text;
 }
@@ -137,16 +137,16 @@ function trainingEmbed(notice,signups=[]){
  const fields=[
   {name:"When",value:unix?"<t:"+unix+":F>":"Not set",inline:false},
   {name:"Location to Meet",value:notice.location||"Waiting Room",inline:false},
-  {name:"Trainer(s)",value:notice.trainers||"—",inline:false}
+  {name:"Trainer(s)",value:notice.trainers||"—",inline:true},
+  {name:"Observer(s)",value:notice.observers_na?"N/A":(notice.observers||"—"),inline:true}
  ];
  if(notice.prerequisites&&!/^\s*(none|n\/a)?\s*$/i.test(notice.prerequisites))fields.push({name:"Prerequisites",value:notice.prerequisites,inline:false});
- if(!notice.observers_na&&notice.observers)fields.push({name:"Observer(s)",value:notice.observers,inline:false});
  fields.push({name:"Places",value:signups.length+"/"+(notice.maximum_trainees??"—"),inline:false});
  fields.push({name:"Signed Up",value:trainingSignedUpText(signups),inline:false});
  return new EmbedBuilder()
   .setColor(0x3b8fd9)
   .setTitle(notice.module_name||"Training")
-  .setDescription("Click **Sign Up** to reserve a place. Places are limited - once the session is full, sign-ups will be closed. If you are unable to attend, please withdraw to allow others to attend.\n\n**["+"Click here to Sign Up / Withdraw]("+trainingSignupUrl(notice.id)+")**\nYou will be asked for your name (written like **M.Fletcher**) and your collar number.")
+  .setDescription("Click **Sign Up** to reserve a place. Places are limited - once the session is full, sign-ups will be closed. You can still join the waiting list and be queued if someone decides to withdraw. If you are unable to attend, please withdraw to allow others to attend.\n\n**[Click here to Sign Up / Withdraw]("+trainingSignupUrl(notice.id)+")**\nYou will be asked for your name (written like **M.Fletcher**) and your collar number.")
   .addFields(fields)
   .setFooter({text:"London Central • Learning & Development"});
 }
