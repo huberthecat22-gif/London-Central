@@ -182,43 +182,82 @@ async function refreshTrainingNoticeMessage(noticeId){
 
 const RECRUITMENT_CHANNEL_ID="1563251030567682068";
 function recruitmentDiscordEmbed(opportunity){
- const opens=Math.floor(new Date(opportunity.opens_at).getTime()/1000);
- const closes=Math.floor(new Date(opportunity.closes_at).getTime()/1000);
- const clip=(value,max=1024)=>{const s=String(value||"—");return s.length>max?s.slice(0,max-1)+"…":s;};
+ const now=Date.now();
+ const opensAt=opportunity.opens_at?new Date(opportunity.opens_at).getTime():NaN;
+ const closesAt=opportunity.closes_at?new Date(opportunity.closes_at).getTime():NaN;
+ const opens=Number.isFinite(opensAt)?Math.floor(opensAt/1000):null;
+ const closes=Number.isFinite(closesAt)?Math.floor(closesAt/1000):null;
+ const clip=(value,max=1024)=>{const s=String(value??"").trim()||"Not provided";return s.length>max?s.slice(0,max-1)+"…":s;};
  const questions=Array.isArray(opportunity.questions)?opportunity.questions:[];
+ const description=clip(opportunity.description||"A new London Central career opportunity is available.",3800);
+ const fields=[
+  {name:"Application window",value:(opens?"Opens <t:"+opens+":F>":"Opening date not set")+"\n"+(closes?"Closes <t:"+closes+":F>":"Closing date not set"),inline:false},
+  {name:"Prerequisites",value:clip(opportunity.prerequisites),inline:false},
+  {name:"Application questions",value:clip(questions.length?questions.map((q,i)=>"**"+(i+1)+".** "+q).join("\n"):"See the FMS application form",1024),inline:false}
+ ];
  return new EmbedBuilder()
-  .setColor(0x2f9e66)
+  .setColor(0x3288c8)
   .setTitle(clip(opportunity.title||"Career Opportunity",256))
-  .setDescription(clip(opportunity.description||"A new London Central career opportunity is available.",3500)+"\n\n**[View and apply through the London Central FMS](https://lcfms.vercel.app/#recruitment)**")
-  .addFields(
-   {name:"Opens",value:opens?"<t:"+opens+":F>":"Not set",inline:true},
-   {name:"Closes",value:closes?"<t:"+closes+":F>":"Not set",inline:true},
-   {name:"Created by",value:clip(opportunity.creator_name,256),inline:true},
-   {name:"Prerequisites",value:clip(opportunity.prerequisites),inline:false},
-   {name:"Application questions",value:clip(questions.length?questions.map((q,i)=>(i+1)+". "+q).join("\n"):"See the FMS application form",1024),inline:false}
-  )
-  .setFooter({text:"London Central • Recruitment & Career Opportunities"});
+  .setDescription(description+"\n\n**[VIEW OPPORTUNITY & APPLY IN LCFMS](https://lcfms.vercel.app/#recruitment)**")
+  .addFields(fields)
+  .setFooter({text:"LONDON CENTRAL • RECRUITMENT OPPORTUNITIES"})
+  .setTimestamp(Number.isFinite(opensAt)?new Date(opensAt):new Date(now));
+}
+function isRecruitmentOpportunityOpen(opportunity,now=Date.now()){
+ const opens=new Date(opportunity.opens_at).getTime();
+ const closes=new Date(opportunity.closes_at).getTime();
+ return Number.isFinite(opens)&&Number.isFinite(closes)&&opens<=now&&closes>=now;
 }
 async function publishPendingRecruitmentOpportunities(){
  const {data:opportunities,error}=await db.from("recruitment_opportunities")
-  .select("id,title,creator_name,opens_at,closes_at,prerequisites,description,questions")
-  .is("discord_message_id",null).order("id",{ascending:true}).limit(10);
+  .select("id,title,creator_name,opens_at,closes_at,prerequisites,description,questions,discord_message_id,discord_channel_id")
+  .order("id",{ascending:true}).limit(100);
  if(error)throw error;
  if(!opportunities?.length)return;
  const channel=await client.channels.fetch(RECRUITMENT_CHANNEL_ID);
- if(!channel||!channel.isTextBased())throw new Error("Recruitment channel is unavailable or not a text channel.");
+ if(!channel||!channel.isTextBased()||!channel.messages)throw new Error("Recruitment channel is unavailable or not a text channel.");
+ const now=Date.now();
  for(const opportunity of opportunities){
+  const open=isRecruitmentOpportunityOpen(opportunity,now);
+  const hasMessage=!!opportunity.discord_message_id&&!!opportunity.discord_channel_id;
   try{
-   const message=await channel.send({embeds:[recruitmentDiscordEmbed(opportunity)]});
+   // Keep closed and not-yet-open opportunities out of the Discord channel.
+   if(!open){
+    if(hasMessage){
+     try{
+      const oldChannel=await client.channels.fetch(opportunity.discord_channel_id);
+      const oldMessage=oldChannel?.isTextBased()?await oldChannel.messages.fetch(opportunity.discord_message_id):null;
+      if(oldMessage)await oldMessage.delete();
+     }catch(deleteError){
+      if(deleteError.code!==10008&&deleteError.code!==10003)throw deleteError;
+     }
+     const {error:clearError}=await db.from("recruitment_opportunities").update({
+      discord_message_id:null,discord_channel_id:null
+     }).eq("id",opportunity.id);
+     if(clearError)throw clearError;
+     console.log("Closed recruitment opportunity removed from Discord:",opportunity.id);
+    }
+    continue;
+   }
+   const payload={embeds:[recruitmentDiscordEmbed(opportunity)]};
+   if(hasMessage){
+    try{
+     const oldChannel=await client.channels.fetch(opportunity.discord_channel_id);
+     const oldMessage=oldChannel?.isTextBased()?await oldChannel.messages.fetch(opportunity.discord_message_id):null;
+     if(oldMessage){await oldMessage.edit(payload);continue;}
+    }catch(fetchError){
+     if(fetchError.code!==10008&&fetchError.code!==10003)throw fetchError;
+    }
+   }
+   const message=await channel.send(payload);
    const {error:updateError}=await db.from("recruitment_opportunities").update({
     discord_message_id:message.id,discord_channel_id:channel.id
-   }).eq("id",opportunity.id).is("discord_message_id",null);
+   }).eq("id",opportunity.id);
    if(updateError)throw updateError;
-   console.log("Recruitment opportunity published to Discord:",opportunity.id,message.id);
-  }catch(error){console.error("Recruitment opportunity publish failed:",opportunity.id,error.message);}
+   console.log("Open recruitment opportunity published to Discord:",opportunity.id,message.id);
+  }catch(error){console.error("Recruitment opportunity visibility sync failed:",opportunity.id,error.message);}
  }
 }
-
 async function publishPendingTrainingNotices(){
  const {data:notices,error}=await db.from("training_notices")
   .select("id,module_name,training_date,training_time,prerequisites,maximum_trainees,trainers,observers,observers_na,location")
