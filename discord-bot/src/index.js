@@ -185,7 +185,7 @@ function recruitmentDiscordEmbed(opportunity){
  return new EmbedBuilder()
   .setColor(0x3288c8)
   .setTitle(String(opportunity.title||"Career Opportunity").slice(0,256))
-  .setURL("https://lcfms.vercel.app/#recruitment");
+  .setURL("https://lcfms-git-main-lc-22a5.vercel.app/#recruitment");
 }
 function isRecruitmentOpportunityOpen(opportunity,now=Date.now()){
  const opens=new Date(opportunity.opens_at).getTime();
