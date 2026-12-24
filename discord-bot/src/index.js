@@ -55,10 +55,18 @@ async function processPendingNicknameUpdates(){
 }
 
 // Keep Supabase's reviewer roster in sync with the configured Discord role.
+let lcfmsGuildMembersLoaded=false;
+async function ensureLcfmsGuildMembersLoaded(guild){
+ if(lcfmsGuildMembersLoaded)return;
+ await guild.members.fetch();
+ lcfmsGuildMembersLoaded=true;
+ console.log("LCFMS Discord member cache loaded:",guild.members.cache.size);
+}
+
 async function syncTrainingNoticeCreatorRoles(){
  const roleIds=["1562514652297035787","1562514998146764810","1562514757259632821"];
  const guild=await client.guilds.fetch(process.env.DISCORD_GUILD_ID);
- await guild.members.fetch();
+ await ensureLcfmsGuildMembersLoaded(guild);
  const creators=[];
  for(const member of guild.members.cache.values()){
   if(member.user.bot)continue;
@@ -78,7 +86,7 @@ async function syncTrainingNoticeCreatorRoles(){
 
 async function syncRecruitmentCreatorRoles(){
  const roleIds=["1562229509791678514","1562519700028657845","1568036085601411083","1568036518709305444","1568036745994444831","1562524241935474789","1562244907119280128","1562244660863180974","1562229847806189578","1568036958779736124","1568037032721383544","1568037096789123173","1568037156851556392","1562519805968252998","1562520367094964224","1562520546984591450","1568037960304173217","1568038069800665239","1568038554406486087","1568038490451611648","1568038612115783730","1568038675181346837","1568038735730184243","1568038833000423444","1568038876495347854","1568038914722365470","1568038975204233287","1562502975199518823"];
- const guild=await client.guilds.fetch(process.env.DISCORD_GUILD_ID);await guild.members.fetch();const creators=[];
+ const guild=await client.guilds.fetch(process.env.DISCORD_GUILD_ID);await ensureLcfmsGuildMembersLoaded(guild);const creators=[];
  for(const member of guild.members.cache.values()){if(member.user.bot)continue;for(const roleId of roleIds)if(member.roles.cache.has(roleId))creators.push({discord_user_id:member.id,role_id:roleId,synced_at:new Date().toISOString()});}
  const {error:delError}=await db.from("discord_recruitment_creators").delete().not("discord_user_id","is",null);if(delError)throw delError;
  if(creators.length){const {error}=await db.from("discord_recruitment_creators").upsert(creators,{onConflict:"discord_user_id,role_id"});if(error)throw error;}
@@ -180,7 +188,7 @@ async function refreshTrainingNoticeMessage(noticeId){
  console.log("Training player counter updated:",noticeId,signups.length);
 }
 
-const RECRUITMENT_ROUTING_BUILD="title-prefix-routing-v4";
+const RECRUITMENT_ROUTING_BUILD="title-prefix-routing-v5-message-recovery";
 console.log("LCFMS recruitment routing build:",RECRUITMENT_ROUTING_BUILD);
 const RECRUITMENT_CHANNEL_ID="1563251030567682068";
 const RECRUITMENT_MESSAGE_KEY="recruitment_directory";
@@ -201,7 +209,7 @@ function recruitmentDirectoryEmbeds(opportunities){
  return RECRUITMENT_SERVICES.map(service=>{
   // Routing is based ONLY on the first letters of the opportunity title.
   const items=opportunities.filter(x=>recruitmentServiceFromTitle(x.title)===service.key);
-  console.log("[LCFMS recruitment directory]",service.key,"titles:",items.map(x=>x.title));
+  console.log("[LCFMS recruitment directory]",RECRUITMENT_ROUTING_BUILD,service.key,"titles:",items.map(x=>x.title));
   const description=items.length?items.map(x=>"• ["+String(x.title||"Career Opportunity").replace(/[\[\]()*_`~|]/g,"").slice(0,160)+"](https://lcfms-git-main-lc-22a5.vercel.app)").join("\n"):"No current opportunities";
   return new EmbedBuilder().setColor(service.colour).setTitle(service.name).setDescription(description.slice(0,1800));
  });
@@ -236,8 +244,17 @@ async function publishPendingRecruitmentOpportunities(){
   catch(e){if(e.code!==10008&&e.code!==10003)throw e;}
  }
  const payload={embeds:recruitmentDirectoryEmbeds(open)};
- if(directoryMessage)await directoryMessage.edit(payload);
- else{
+ if(directoryMessage){
+  try{
+   await directoryMessage.edit(payload);
+  }catch(editError){
+   if(editError.code!==10008&&!/unknown message/i.test(editError.message||""))throw editError;
+   console.warn("Recruitment directory message was deleted; creating a replacement.");
+   directoryMessage=await channel.send(payload);
+   const {error:saveError}=await db.from("lcfms_bot_messages").upsert({message_key:RECRUITMENT_MESSAGE_KEY,message_id:directoryMessage.id,channel_id:channel.id,updated_at:new Date().toISOString()},{onConflict:"message_key"});
+   if(saveError)throw saveError;
+  }
+ }else{
   directoryMessage=await channel.send(payload);
   const {error:saveError}=await db.from("lcfms_bot_messages").upsert({message_key:RECRUITMENT_MESSAGE_KEY,message_id:directoryMessage.id,channel_id:channel.id,updated_at:new Date().toISOString()},{onConflict:"message_key"});
   if(saveError)throw saveError;
