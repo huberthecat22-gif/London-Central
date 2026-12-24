@@ -926,3 +926,19 @@ html body #page-recruitment > .page-heading p{font-size:12px!important}
 
 /* Department-grouped recruitment directory */
 .recruitment-service-listing{display:grid;gap:12px;padding:16px}.recruitment-service-card{background:#111;border:1px solid var(--line);border-left:4px solid #398dcc;border-radius:5px;padding:16px;color:#e8edf2}.recruitment-service-card.lfb{border-left-color:#c83232}.recruitment-service-card.las{border-left-color:#29994b}.recruitment-service-card header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}.recruitment-service-card header h2{font-size:17px;margin:3px 0 0}.recruitment-service-code{font-size:11px;font-weight:800;letter-spacing:1px;color:#8dbbe9}.lfb .recruitment-service-code{color:#f08080}.las .recruitment-service-code{color:#79cf91}.recruitment-service-count,.recruitment-no-opportunities{font-size:12px;color:var(--muted)}.recruitment-service-list{display:grid;gap:5px}.recruitment-opportunity-link{display:block;width:fit-content;max-width:100%;padding:0;border:0;background:transparent;color:#83b8f0;text-align:left;font-weight:700;font-size:13px;line-height:1.45;text-decoration:none;cursor:pointer}.recruitment-opportunity-link:hover{text-decoration:underline;color:#b5d7ff}.recruitment-no-opportunities{margin:4px 0}
+
+/* Application review buttons, status badges and comments */
+.app-decisions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+html body .app-decision{padding:9px 16px;border-radius:6px;border:1px solid #3a4657!important;background:#101720!important;color:#dfe6ee!important;font-weight:600;cursor:pointer}
+html body .app-decision-under-review.active{background:#b7791f!important;border-color:#e0a030!important;color:#fff!important}
+html body .app-decision-accepted.active{background:#1f7a45!important;border-color:#35b56a!important;color:#fff!important}
+html body .app-decision-rejected.active{background:#a3282f!important;border-color:#dd4b53!important;color:#fff!important}
+.app-decision:disabled{opacity:.6;cursor:wait}
+.app-status{display:inline-block;margin-left:8px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#2b3748;color:#fff}
+.app-status-under-review{background:#b7791f}.app-status-accepted{background:#1f7a45}.app-status-rejected{background:#a3282f}
+.app-comments{display:grid;gap:8px;margin-top:10px}
+.app-comment{border-left:3px solid #3b8fd9;background:rgba(59,143,217,.1);border-radius:4px;padding:8px 12px;text-align:left;overflow-wrap:anywhere}
+.app-comment small{display:block;opacity:.7;margin-bottom:3px}
+.app-comment-form{display:grid;gap:8px;justify-items:start;margin-top:10px}
+.app-comment-form textarea{width:100%;min-height:70px;resize:vertical;padding:10px;border-radius:6px;border:1px solid #3a4657;background:#101720;color:#fff;font:inherit}
+.recruitment-my-item{padding-bottom:8px}
