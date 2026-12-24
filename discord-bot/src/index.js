@@ -180,6 +180,8 @@ async function refreshTrainingNoticeMessage(noticeId){
  console.log("Training player counter updated:",noticeId,signups.length);
 }
 
+const RECRUITMENT_ROUTING_BUILD="title-prefix-routing-v4";
+console.log("LCFMS recruitment routing build:",RECRUITMENT_ROUTING_BUILD);
 const RECRUITMENT_CHANNEL_ID="1563251030567682068";
 const RECRUITMENT_MESSAGE_KEY="recruitment_directory";
 const RECRUITMENT_SERVICES=[
@@ -188,15 +190,18 @@ const RECRUITMENT_SERVICES=[
  {key:"LAS",name:"London Ambulance Service",colour:0x29994b}
 ];
 function recruitmentServiceFromTitle(title){
- const firstWord=String(title||"").trim().split(/\s+/)[0].toUpperCase();
- const prefix=firstWord.replace(/[^A-Z]/g,"");
- return RECRUITMENT_SERVICES.find(service=>service.key===prefix)||null;
+ // Ignore invisible leading characters, then read the actual title prefix.
+ const clean=String(title||"").replace(/[\u200B-\u200D\uFEFF]/g,"").trimStart().toUpperCase();
+ if(clean.startsWith("MPS"))return "MPS";
+ if(clean.startsWith("LFB"))return "LFB";
+ if(clean.startsWith("LAS"))return "LAS";
+ return null;
 }
 function recruitmentDirectoryEmbeds(opportunities){
  return RECRUITMENT_SERVICES.map(service=>{
-  // The title prefix is authoritative. Do not trust the database service field,
-  // because it can be missing or incorrectly selected when an opportunity is created.
-  const items=opportunities.filter(x=>recruitmentServiceFromTitle(x.title)?.key===service.key);
+  // Routing is based ONLY on the first letters of the opportunity title.
+  const items=opportunities.filter(x=>recruitmentServiceFromTitle(x.title)===service.key);
+  console.log("[LCFMS recruitment directory]",service.key,"titles:",items.map(x=>x.title));
   const description=items.length?items.map(x=>"• ["+String(x.title||"Career Opportunity").replace(/[\[\]()*_`~|]/g,"").slice(0,160)+"](https://lcfms-git-main-lc-22a5.vercel.app)").join("\n"):"No current opportunities";
   return new EmbedBuilder().setColor(service.colour).setTitle(service.name).setDescription(description.slice(0,1800));
  });
