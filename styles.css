@@ -918,3 +918,8 @@ html body #page-training > .page-heading h1{font-size:24px!important;margin:4px 
 html body #page-training > .page-heading p{font-size:12px!important}
 html body #create-training-notice{padding:10px 16px!important;border-radius:6px!important;white-space:nowrap}
 html body #create-training-notice.hidden{display:none!important}
+
+/* Careers: the heading row holds the Create Career Opportunity button, so it must not be hidden */
+html body #page-recruitment > .page-heading{display:flex!important;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 4px 14px!important}
+html body #page-recruitment > .page-heading h1{font-size:24px!important;margin:4px 0 2px!important}
+html body #page-recruitment > .page-heading p{font-size:12px!important}

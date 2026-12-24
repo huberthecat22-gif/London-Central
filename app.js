@@ -554,17 +554,8 @@ const RECRUITMENT_ROLE_IDS=["1562229509791678514","1562519700028657845","1568036
 let recruitmentCanCreate=false,recruitmentRows=[],recruitmentStatus="Open",recruitmentPage=1,recruitmentQuestions=1;
 function recruitmentDiscordId(){const i=(currentUser?.identities||[]).find(x=>x.provider==="discord");return i?.identity_data?.provider_id||i?.identity_data?.sub||i?.id||currentUser?.user_metadata?.provider_id||currentUser?.user_metadata?.sub||null;}
 async function setupRecruitmentAccess(){
- recruitmentCanCreate=false;
- const discordId=signedInDiscordId();
- if(discordId&&supabaseClient){
-  const {data,error}=await supabaseClient.from("discord_recruitment_creators")
-   .select("discord_user_id")
-   .eq("discord_user_id",discordId)
-   .eq("role_id","1562502975199518823")
-   .limit(1);
-  if(error)console.error("Career Discord role check failed:",error.message);
-  recruitmentCanCreate=!!data?.length;
- }
+ // For now only the LCFMS Owner can create Career opportunities. The database enforces the same rule.
+ recruitmentCanCreate=Boolean(supabaseClient&&currentUser&&currentProfileRole==="owner");
  $("#make-recruitment")?.classList.toggle("hidden",!recruitmentCanCreate);
  return recruitmentCanCreate;
 }
