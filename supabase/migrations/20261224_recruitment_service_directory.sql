@@ -8,7 +8,7 @@ set service = case
   when lower(coalesce(title,'')) like '%ambulance%' or lower(coalesce(title,'')) like '%paramedic%' or lower(coalesce(title,'')) like '%hart%' or lower(coalesce(title,'')) like '%emergency responder%' or lower(coalesce(title,'')) like '%medical technician%' then 'LAS'
   else 'MPS'
 end
-where service is null or service not in ('MPS','LFB','LAS');
+;
 
 alter table public.recruitment_opportunities
   drop constraint if exists recruitment_opportunities_service_check;
