@@ -182,26 +182,10 @@ async function refreshTrainingNoticeMessage(noticeId){
 
 const RECRUITMENT_CHANNEL_ID="1563251030567682068";
 function recruitmentDiscordEmbed(opportunity){
- const now=Date.now();
- const opensAt=opportunity.opens_at?new Date(opportunity.opens_at).getTime():NaN;
- const closesAt=opportunity.closes_at?new Date(opportunity.closes_at).getTime():NaN;
- const opens=Number.isFinite(opensAt)?Math.floor(opensAt/1000):null;
- const closes=Number.isFinite(closesAt)?Math.floor(closesAt/1000):null;
- const clip=(value,max=1024)=>{const s=String(value??"").trim()||"Not provided";return s.length>max?s.slice(0,max-1)+"…":s;};
- const questions=Array.isArray(opportunity.questions)?opportunity.questions:[];
- const description=clip(opportunity.description||"A new London Central career opportunity is available.",3800);
- const fields=[
-  {name:"Application window",value:(opens?"Opens <t:"+opens+":F>":"Opening date not set")+"\n"+(closes?"Closes <t:"+closes+":F>":"Closing date not set"),inline:false},
-  {name:"Prerequisites",value:clip(opportunity.prerequisites),inline:false},
-  {name:"Application questions",value:clip(questions.length?questions.map((q,i)=>"**"+(i+1)+".** "+q).join("\n"):"See the FMS application form",1024),inline:false}
- ];
  return new EmbedBuilder()
   .setColor(0x3288c8)
-  .setTitle(clip(opportunity.title||"Career Opportunity",256))
-  .setDescription(description+"\n\n**[VIEW OPPORTUNITY & APPLY IN LCFMS](https://lcfms.vercel.app/#recruitment)**")
-  .addFields(fields)
-  .setFooter({text:"LONDON CENTRAL • RECRUITMENT OPPORTUNITIES"})
-  .setTimestamp(Number.isFinite(opensAt)?new Date(opensAt):new Date(now));
+  .setTitle(String(opportunity.title||"Career Opportunity").slice(0,256))
+  .setURL("https://lcfms.vercel.app/#recruitment");
 }
 function isRecruitmentOpportunityOpen(opportunity,now=Date.now()){
  const opens=new Date(opportunity.opens_at).getTime();
