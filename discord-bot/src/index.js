@@ -187,9 +187,15 @@ const RECRUITMENT_SERVICES=[
  {key:"LFB",name:"London Fire Brigade",colour:0xc83232},
  {key:"LAS",name:"London Ambulance Service",colour:0x29994b}
 ];
+function recruitmentServiceFromTitle(title){
+ const prefix=String(title||"").trim().match(/^(MPS|LFB|LAS)(?=\s|[-:|])/i)?.[1]?.toUpperCase();
+ return RECRUITMENT_SERVICES.find(service=>service.key===prefix)||null;
+}
 function recruitmentDirectoryEmbeds(opportunities){
  return RECRUITMENT_SERVICES.map(service=>{
-  const items=opportunities.filter(x=>(x.service||"MPS")===service.key);
+  // The title prefix is authoritative. Do not trust the database service field,
+  // because it can be missing or incorrectly selected when an opportunity is created.
+  const items=opportunities.filter(x=>recruitmentServiceFromTitle(x.title)?.key===service.key);
   const description=items.length?items.map(x=>"• ["+String(x.title||"Career Opportunity").replace(/[\[\]()*_`~|]/g,"").slice(0,160)+"](https://lcfms-git-main-lc-22a5.vercel.app)").join("\n"):"No current opportunities";
   return new EmbedBuilder().setColor(service.colour).setTitle(service.name).setDescription(description.slice(0,1800));
  });
