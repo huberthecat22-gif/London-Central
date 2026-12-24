@@ -179,6 +179,46 @@ async function refreshTrainingNoticeMessage(noticeId){
  await message.edit({embeds:[trainingEmbed(notice,signups)],components:[trainingButtons(noticeId)]});
  console.log("Training player counter updated:",noticeId,signups.length);
 }
+
+const RECRUITMENT_CHANNEL_ID="1563251030567682068";
+function recruitmentDiscordEmbed(opportunity){
+ const opens=Math.floor(new Date(opportunity.opens_at).getTime()/1000);
+ const closes=Math.floor(new Date(opportunity.closes_at).getTime()/1000);
+ const clip=(value,max=1024)=>{const s=String(value||"—");return s.length>max?s.slice(0,max-1)+"…":s;};
+ const questions=Array.isArray(opportunity.questions)?opportunity.questions:[];
+ return new EmbedBuilder()
+  .setColor(0x2f9e66)
+  .setTitle(clip(opportunity.title||"Career Opportunity",256))
+  .setDescription(clip(opportunity.description||"A new London Central career opportunity is available.",3500)+"\n\n**[View and apply through the London Central FMS](https://lcfms.vercel.app/#recruitment)**")
+  .addFields(
+   {name:"Opens",value:opens?"<t:"+opens+":F>":"Not set",inline:true},
+   {name:"Closes",value:closes?"<t:"+closes+":F>":"Not set",inline:true},
+   {name:"Created by",value:clip(opportunity.creator_name,256),inline:true},
+   {name:"Prerequisites",value:clip(opportunity.prerequisites),inline:false},
+   {name:"Application questions",value:clip(questions.length?questions.map((q,i)=>(i+1)+". "+q).join("\n"):"See the FMS application form",1024),inline:false}
+  )
+  .setFooter({text:"London Central • Recruitment & Career Opportunities"});
+}
+async function publishPendingRecruitmentOpportunities(){
+ const {data:opportunities,error}=await db.from("recruitment_opportunities")
+  .select("id,title,creator_name,opens_at,closes_at,prerequisites,description,questions")
+  .is("discord_message_id",null).order("id",{ascending:true}).limit(10);
+ if(error)throw error;
+ if(!opportunities?.length)return;
+ const channel=await client.channels.fetch(RECRUITMENT_CHANNEL_ID);
+ if(!channel||!channel.isTextBased())throw new Error("Recruitment channel is unavailable or not a text channel.");
+ for(const opportunity of opportunities){
+  try{
+   const message=await channel.send({embeds:[recruitmentDiscordEmbed(opportunity)]});
+   const {error:updateError}=await db.from("recruitment_opportunities").update({
+    discord_message_id:message.id,discord_channel_id:channel.id
+   }).eq("id",opportunity.id).is("discord_message_id",null);
+   if(updateError)throw updateError;
+   console.log("Recruitment opportunity published to Discord:",opportunity.id,message.id);
+  }catch(error){console.error("Recruitment opportunity publish failed:",opportunity.id,error.message);}
+ }
+}
+
 async function publishPendingTrainingNotices(){
  const {data:notices,error}=await db.from("training_notices")
   .select("id,module_name,training_date,training_time,prerequisites,maximum_trainees,trainers,observers,observers_na,location")
@@ -324,8 +364,10 @@ client.once(Events.ClientReady,async ready=>{
  setInterval(()=>processPendingNicknameUpdates().catch(error=>console.error("Pending nickname sync failed",error.message)),10000);
  // Publish website-created training notices to the configured Discord channel.
  await publishPendingTrainingNotices().catch(error=>console.error("Initial training notice publish failed:",error.message));
+ await publishPendingRecruitmentOpportunities().catch(error=>console.error("Initial recruitment publish failed:",error.message));
  setInterval(()=>refreshChangedTrainingNotices().catch(error=>console.error("Training notice refresh scan failed:",error.message)),30000);
  setInterval(()=>publishPendingTrainingNotices().catch(error=>console.error("Training notice publish failed:",error.message)),10000);
+ setInterval(()=>publishPendingRecruitmentOpportunities().catch(error=>console.error("Recruitment opportunity publish failed:",error.message)),10000);
  setInterval(()=>syncWhitelistReviewerRole().catch(error=>console.error("Whitelist reviewer role sync failed:",error.message)),60000);
  setInterval(()=>syncTrainingNoticeCreatorRoles().catch(error=>console.error("Training notice role sync failed:",error.message)),60000);
  setInterval(()=>syncRecruitmentCreatorRoles().catch(error=>console.error("Recruitment creator role sync failed:",error.message)),60000);
