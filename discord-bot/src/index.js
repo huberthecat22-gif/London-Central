@@ -191,7 +191,7 @@ function recruitmentDirectoryEmbeds(opportunities){
  return RECRUITMENT_SERVICES.map(service=>{
   const items=opportunities.filter(x=>(x.service||"MPS")===service.key);
   const description=items.length?items.map(x=>"• **"+String(x.title||"Career Opportunity").replace(/[*_`~|]/g,"").slice(0,180)+"**").join("\n"):"No current opportunities";
-  return new EmbedBuilder().setColor(service.colour).setTitle(service.name).setDescription(description.slice(0,4000));
+  return new EmbedBuilder().setColor(service.colour).setTitle(service.name).setDescription(description.slice(0,1800));
  });
 }
 async function publishPendingRecruitmentOpportunities(){
