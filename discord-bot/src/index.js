@@ -188,7 +188,8 @@ const RECRUITMENT_SERVICES=[
  {key:"LAS",name:"London Ambulance Service",colour:0x29994b}
 ];
 function recruitmentServiceFromTitle(title){
- const prefix=String(title||"").trim().match(/^(MPS|LFB|LAS)(?=\s|[-:|])/i)?.[1]?.toUpperCase();
+ const firstWord=String(title||"").trim().split(/\s+/)[0].toUpperCase();
+ const prefix=firstWord.replace(/[^A-Z]/g,"");
  return RECRUITMENT_SERVICES.find(service=>service.key===prefix)||null;
 }
 function recruitmentDirectoryEmbeds(opportunities){
@@ -205,6 +206,16 @@ async function publishPendingRecruitmentOpportunities(){
   .select("id,title,service,opens_at,closes_at,discord_message_id,discord_channel_id")
   .order("id",{ascending:true}).limit(100);
  if(error)throw error;
+ // Repair the saved department as well as the Discord display. This corrects
+ // opportunities that were previously stored under the wrong service.
+ for(const item of opportunities||[]){
+  const service=recruitmentServiceFromTitle(item.title);
+  if(service && item.service!==service.key){
+   const {error:updateError}=await db.from("recruitment_opportunities").update({service:service.key}).eq("id",item.id);
+   if(updateError)console.error("Recruitment department correction failed:",item.id,updateError.message);
+   else item.service=service.key;
+  }
+ }
  const now=Date.now();
  const open=(opportunities||[]).filter(x=>{
   const starts=new Date(x.opens_at).getTime(),ends=new Date(x.closes_at).getTime();
