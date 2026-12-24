@@ -181,66 +181,59 @@ async function refreshTrainingNoticeMessage(noticeId){
 }
 
 const RECRUITMENT_CHANNEL_ID="1563251030567682068";
-function recruitmentDiscordEmbed(opportunity){
- return new EmbedBuilder()
-  .setColor(0x3288c8)
-  .setTitle(String(opportunity.title||"Career Opportunity").slice(0,256))
-  .setURL("https://lcfms-git-main-lc-22a5.vercel.app");
-}
-function isRecruitmentOpportunityOpen(opportunity,now=Date.now()){
- const opens=new Date(opportunity.opens_at).getTime();
- const closes=new Date(opportunity.closes_at).getTime();
- return Number.isFinite(opens)&&Number.isFinite(closes)&&opens<=now&&closes>=now;
+const RECRUITMENT_MESSAGE_KEY="recruitment_directory";
+const RECRUITMENT_SERVICES=[
+ {key:"MPS",name:"Metropolitan Police Service",colour:0x3288c8},
+ {key:"LFB",name:"London Fire Brigade",colour:0xc83232},
+ {key:"LAS",name:"London Ambulance Service",colour:0x29994b}
+];
+function recruitmentDirectoryEmbeds(opportunities){
+ return RECRUITMENT_SERVICES.map(service=>{
+  const items=opportunities.filter(x=>(x.service||"MPS")===service.key);
+  const description=items.length?items.map(x=>"• **"+String(x.title||"Career Opportunity").replace(/[*_`~|]/g,"").slice(0,180)+"**").join("\n"):"No current opportunities";
+  return new EmbedBuilder().setColor(service.colour).setTitle(service.name).setDescription(description.slice(0,4000));
+ });
 }
 async function publishPendingRecruitmentOpportunities(){
  const {data:opportunities,error}=await db.from("recruitment_opportunities")
-  .select("id,title,creator_name,opens_at,closes_at,prerequisites,description,questions,discord_message_id,discord_channel_id")
+  .select("id,title,service,opens_at,closes_at,discord_message_id,discord_channel_id")
   .order("id",{ascending:true}).limit(100);
  if(error)throw error;
- if(!opportunities?.length)return;
+ const now=Date.now();
+ const open=(opportunities||[]).filter(x=>{
+  const starts=new Date(x.opens_at).getTime(),ends=new Date(x.closes_at).getTime();
+  return Number.isFinite(starts)&&Number.isFinite(ends)&&starts<=now&&ends>=now;
+ });
  const channel=await client.channels.fetch(RECRUITMENT_CHANNEL_ID);
  if(!channel||!channel.isTextBased()||!channel.messages)throw new Error("Recruitment channel is unavailable or not a text channel.");
- const now=Date.now();
- for(const opportunity of opportunities){
-  const open=isRecruitmentOpportunityOpen(opportunity,now);
-  const hasMessage=!!opportunity.discord_message_id&&!!opportunity.discord_channel_id;
-  try{
-   // Keep closed and not-yet-open opportunities out of the Discord channel.
-   if(!open){
-    if(hasMessage){
-     try{
-      const oldChannel=await client.channels.fetch(opportunity.discord_channel_id);
-      const oldMessage=oldChannel?.isTextBased()?await oldChannel.messages.fetch(opportunity.discord_message_id):null;
-      if(oldMessage)await oldMessage.delete();
-     }catch(deleteError){
-      if(deleteError.code!==10008&&deleteError.code!==10003)throw deleteError;
-     }
-     const {error:clearError}=await db.from("recruitment_opportunities").update({
-      discord_message_id:null,discord_channel_id:null
-     }).eq("id",opportunity.id);
-     if(clearError)throw clearError;
-     console.log("Closed recruitment opportunity removed from Discord:",opportunity.id);
-    }
-    continue;
-   }
-   const payload={embeds:[recruitmentDiscordEmbed(opportunity)]};
-   if(hasMessage){
-    try{
-     const oldChannel=await client.channels.fetch(opportunity.discord_channel_id);
-     const oldMessage=oldChannel?.isTextBased()?await oldChannel.messages.fetch(opportunity.discord_message_id):null;
-     if(oldMessage){await oldMessage.edit(payload);continue;}
-    }catch(fetchError){
-     if(fetchError.code!==10008&&fetchError.code!==10003)throw fetchError;
-    }
-   }
-   const message=await channel.send(payload);
-   const {error:updateError}=await db.from("recruitment_opportunities").update({
-    discord_message_id:message.id,discord_channel_id:channel.id
-   }).eq("id",opportunity.id);
-   if(updateError)throw updateError;
-   console.log("Open recruitment opportunity published to Discord:",opportunity.id,message.id);
-  }catch(error){console.error("Recruitment opportunity visibility sync failed:",opportunity.id,error.message);}
+ const {data:registry,error:registryError}=await db.from("lcfms_bot_messages").select("message_id,channel_id").eq("message_key",RECRUITMENT_MESSAGE_KEY).maybeSingle();
+ if(registryError)throw registryError;
+ let directoryMessage=null;
+ if(registry?.message_id&&registry?.channel_id){
+  try{const oldChannel=await client.channels.fetch(registry.channel_id);directoryMessage=oldChannel?.isTextBased()?await oldChannel.messages.fetch(registry.message_id):null;}
+  catch(e){if(e.code!==10008&&e.code!==10003)throw e;}
  }
+ const payload={embeds:recruitmentDirectoryEmbeds(open)};
+ if(directoryMessage)await directoryMessage.edit(payload);
+ else{
+  directoryMessage=await channel.send(payload);
+  const {error:saveError}=await db.from("lcfms_bot_messages").upsert({message_key:RECRUITMENT_MESSAGE_KEY,message_id:directoryMessage.id,channel_id:channel.id,updated_at:new Date().toISOString()},{onConflict:"message_key"});
+  if(saveError)throw saveError;
+ }
+ // Remove messages created by the older one-message-per-opportunity publisher.
+ for(const item of opportunities||[]){
+  if(!item.discord_message_id)continue;
+  try{
+   const oldChannel=await client.channels.fetch(item.discord_channel_id||RECRUITMENT_CHANNEL_ID);
+   if(oldChannel?.isTextBased()){
+    const oldMessage=await oldChannel.messages.fetch(item.discord_message_id).catch(e=>e.code===10008?null:Promise.reject(e));
+    if(oldMessage&&oldMessage.id!==directoryMessage.id)await oldMessage.delete();
+   }
+  }catch(e){if(e.code!==10008&&e.code!==10003)console.error("Old recruitment post cleanup failed:",item.id,e.message);}
+  const {error:clearError}=await db.from("recruitment_opportunities").update({discord_message_id:null,discord_channel_id:null}).eq("id",item.id);
+  if(clearError)console.error("Could not clear legacy recruitment message reference:",item.id,clearError.message);
+ }
+ console.log("Recruitment directory message refreshed:",directoryMessage.id,"open opportunities:",open.length);
 }
 async function publishPendingTrainingNotices(){
  const {data:notices,error}=await db.from("training_notices")
