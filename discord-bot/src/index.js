@@ -125,7 +125,7 @@ async function syncWhitelistReviewerRole(){
 
 
 // Every link the bot posts uses this address. Set SITE_URL on the host to change it.
-const SITE_URL=(process.env.SITE_URL||"https://lcforcemanagementsystem.co.uk").replace(/\/+$/,"");
+const SITE_URL=(process.env.SITE_URL||"https://lcfms-git-main-lc-22a5.vercel.app").replace(/\/+$/,"");
 
 // Training notices are always posted to this channel (https://discord.com/channels/1562199577036193844/1562246158472978462).
 const TRAINING_CHANNEL_ID="1562246158472978462";
