@@ -1,17 +1,9 @@
 -- Puts the Owner in the member register as MR1 D. Cross. Safe to re-run.
 do $$
 declare
-  v_discord text;
-  v_count integer;
+  -- The Owner's Discord user ID (the same one the bot treats as Owner). The website owner login has no Discord link.
+  v_discord text := '960821533922705408';
 begin
-  select count(*), min(coalesce(i.identity_data->>'provider_id', i.identity_data->>'sub', i.provider_id))
-    into v_count, v_discord
-  from public.profiles p
-  join auth.identities i on i.user_id = p.id and i.provider = 'discord'
-  where p.role = 'owner';
-  if v_count <> 1 then
-    raise exception 'Expected exactly one Owner account with Discord linked, found %', v_count;
-  end if;
   if exists (select 1 from public.member_number_registry where member_number = 'MR1' and discord_user_id <> v_discord) then
     raise exception 'Member number MR1 already belongs to someone else';
   end if;
