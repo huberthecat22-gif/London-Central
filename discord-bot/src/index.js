@@ -124,6 +124,9 @@ async function syncWhitelistReviewerRole(){
 }
 
 
+// Every link the bot posts uses this address. Set SITE_URL on the host to change it.
+const SITE_URL=(process.env.SITE_URL||"https://lcforcemanagementsystem.co.uk").replace(/\/+$/,"");
+
 // Training notices are always posted to this channel (https://discord.com/channels/1562199577036193844/1562246158472978462).
 const TRAINING_CHANNEL_ID="1562246158472978462";
 function londonUnix(dateStr,timeStr){
@@ -160,7 +163,7 @@ function trainingEmbed(notice,signups=[]){
   .addFields(fields)
   .setFooter({text:"London Central • Learning & Development"});
 }
-function trainingSignupUrl(id){return "https://lcfms.vercel.app/#training-signup/"+encodeURIComponent(id);}
+function trainingSignupUrl(id){return SITE_URL+"/#training-signup/"+encodeURIComponent(id);}
 function trainingButtons(id){
  return new ActionRowBuilder().addComponents(
   new ButtonBuilder().setLabel("Click here to Sign Up / Withdraw").setStyle(ButtonStyle.Link).setURL(trainingSignupUrl(id))
@@ -194,7 +197,7 @@ const RECRUITMENT_ROUTING_BUILD="grouped-directory-v6";
 console.log("LCFMS recruitment routing build:",RECRUITMENT_ROUTING_BUILD);
 const RECRUITMENT_CHANNEL_ID="1563251030567682068";
 const RECRUITMENT_MESSAGE_KEY="recruitment_directory";
-const RECRUITMENT_LINK="https://lcfms-git-main-lc-22a5.vercel.app/#recruitment";
+const RECRUITMENT_LINK=SITE_URL+"/#recruitment";
 // logo: optional image address for each service's thumbnail (set on the host). Left blank = no picture.
 const RECRUITMENT_SERVICES=[
  {key:"MPS",name:"Metropolitan Police Service",colour:0x3288c8,logo:process.env.MPS_LOGO_URL,match:/\b(MPS|MET|METROPOLITAN)\b/i,
@@ -443,7 +446,14 @@ async function processApprovedApplications(){
     updated_at:new Date().toISOString()
    }).eq("discord_user_id",member.id);
    if(updateError) throw updateError;
-   await syncNickname(member,record);
+   // Discord may refuse the nickname (server owner, or a role above the bot).
+   // That must not stop the whitelist role: keep the nickname pending and carry on.
+   try{await syncNickname(member,record);}
+   catch(nicknameError){
+    console.error("Nickname not set yet:",member.id,nicknameError.message);
+    const {error:pendingError}=await db.from("discord_members").update({nickname_sync_pending:true}).eq("discord_user_id",member.id);
+    if(pendingError) throw pendingError;
+   }
    if(process.env.DISCORD_WHITELIST_ROLE_ID){
     const role=await guild.roles.fetch(process.env.DISCORD_WHITELIST_ROLE_ID);
     if(role&&!member.roles.cache.has(role.id)) await member.roles.add(role,"LCFMS website whitelist approved");
@@ -456,10 +466,23 @@ async function processApprovedApplications(){
  }
 }
 
+// Run a job on a timer, skipping a turn while the last run is still going (stops double posts).
+function every(ms,label,task){
+ let running=false;
+ setInterval(async()=>{
+  if(running)return;
+  running=true;
+  try{await task();}
+  catch(error){console.error(label+" failed:",error.message);}
+  finally{running=false;}
+ },ms);
+}
+
 client.once(Events.ClientReady,async ready=>{
  console.log("LCFMS bot online as "+ready.user.tag);
  const rest=new REST({version:"10"}).setToken(process.env.DISCORD_BOT_TOKEN);
- await rest.put(Routes.applicationGuildCommands(process.env.DISCORD_CLIENT_ID,process.env.DISCORD_GUILD_ID),{body:commands});
+ await rest.put(Routes.applicationGuildCommands(process.env.DISCORD_CLIENT_ID,process.env.DISCORD_GUILD_ID),{body:commands})
+  .catch(error=>console.error("Slash command registration failed:",error.message));
  const guild=await client.guilds.fetch(process.env.DISCORD_GUILD_ID);
  // Existing records are only synced; no number is created just because someone joined.
  for(const member of guild.members.cache.values()){
@@ -469,21 +492,21 @@ client.once(Events.ClientReady,async ready=>{
    if(record&&record.member_number) await syncNickname(member,record);
   }catch(error){console.error("Existing member sync failed",member.id,error.message);}
  }
- await processApprovedApplications();
+ await processApprovedApplications().catch(error=>console.error("Initial whitelist approval scan failed:",error.message));
  await syncWhitelistReviewerRole().catch(error=>console.error("Whitelist reviewer role sync failed:",error.message));
  await syncTrainingNoticeCreatorRoles().catch(error=>console.error("Training notice role sync failed:",error.message));
  await syncRecruitmentCreatorRoles().catch(error=>console.error("Recruitment creator role sync failed:",error.message));
- setInterval(()=>processApprovedApplications().catch(error=>console.error("Whitelist approval scan failed",error.message)),15000);
- setInterval(()=>processPendingNicknameUpdates().catch(error=>console.error("Pending nickname sync failed",error.message)),10000);
- // Publish website-created training notices to the configured Discord channel.
+ // Publish website-created training notices and careers straight away.
  await publishPendingTrainingNotices().catch(error=>console.error("Initial training notice publish failed:",error.message));
  await publishPendingRecruitmentOpportunities().catch(error=>console.error("Initial recruitment publish failed:",error.message));
- setInterval(()=>refreshChangedTrainingNotices().catch(error=>console.error("Training notice refresh scan failed:",error.message)),30000);
- setInterval(()=>publishPendingTrainingNotices().catch(error=>console.error("Training notice publish failed:",error.message)),10000);
- setInterval(()=>publishPendingRecruitmentOpportunities().catch(error=>console.error("Recruitment opportunity publish failed:",error.message)),10000);
- setInterval(()=>syncWhitelistReviewerRole().catch(error=>console.error("Whitelist reviewer role sync failed:",error.message)),60000);
- setInterval(()=>syncTrainingNoticeCreatorRoles().catch(error=>console.error("Training notice role sync failed:",error.message)),60000);
- setInterval(()=>syncRecruitmentCreatorRoles().catch(error=>console.error("Recruitment creator role sync failed:",error.message)),60000);
+ every(15000,"Whitelist approval scan",processApprovedApplications);
+ every(10000,"Pending nickname sync",processPendingNicknameUpdates);
+ every(10000,"Training notice publish",publishPendingTrainingNotices);
+ every(30000,"Training notice refresh scan",refreshChangedTrainingNotices);
+ every(10000,"Recruitment opportunity publish",publishPendingRecruitmentOpportunities);
+ every(60000,"Whitelist reviewer role sync",syncWhitelistReviewerRole);
+ every(60000,"Training notice role sync",syncTrainingNoticeCreatorRoles);
+ every(60000,"Recruitment creator role sync",syncRecruitmentCreatorRoles);
 });
 
 client.on(Events.GuildMemberAdd,member=>{
