@@ -629,6 +629,7 @@ $("#make-recruitment")?.addEventListener("click",async()=>{await setupRecruitmen
 $("#cancel-recruitment")?.addEventListener("click",()=>{$("#recruitment-create-form").classList.add("hidden");resetRecruitmentForm();});
 // The same form creates and edits: recruitmentEditingId is set while editing.
 let recruitmentEditingId=null;
+const CAREER_CREATOR_NAME="[MR1] D. Cross";
 function setRecruitmentQuestions(questions){
  const list=$("#recruitment-question-list");list.innerHTML="";
  const values=questions.length?questions:[""];
@@ -662,7 +663,7 @@ $("#recruitment-create-form")?.addEventListener("submit",async e=>{e.preventDefa
   const result=await supabaseClient.from("recruitment_opportunities").update(values).eq("id",editingId).select("id");
   error=result.error||(result.data?.length?null:{message:"your account does not have permission to edit this opportunity."});
  }else{
-  ({error}=await supabaseClient.from("recruitment_opportunities").insert({...values,creator_name:currentUser.user_metadata?.full_name||currentUser.user_metadata?.name||"LCFMS Staff",created_by:currentUser.id}));
+  ({error}=await supabaseClient.from("recruitment_opportunities").insert({...values,creator_name:CAREER_CREATOR_NAME,created_by:currentUser.id}));
  }
  btn.disabled=false;if(error){msg.textContent=(editingId!==null?"Could not save: ":"Could not publish: ")+error.message;return;}
  resetRecruitmentForm();form.classList.add("hidden");await loadRecruitmentOpportunities();if(editingId!==null)await openRecruitmentDetail(editingId);});
