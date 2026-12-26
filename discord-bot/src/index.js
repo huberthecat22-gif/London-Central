@@ -16,6 +16,8 @@ async function getMemberRecord(discordUserId){
  if(error) throw error;
  return data;
 }
+// Plain numbers keep 4 digits; numbers containing letters (e.g. MR1) are left as they are.
+function formatMemberNumber(value){const s=String(value).trim();return /^\d+$/.test(s)?s.padStart(4,"0"):s;}
 async function syncNickname(member,record){
  if(!record||record.member_number===null||record.member_number===undefined||String(record.member_number).trim()===""){
   throw new Error("Member record has no member number; nothing can be synced.");
@@ -31,7 +33,7 @@ async function syncNickname(member,record){
  // Always put the allocated member number first; a stale saved nickname must not hide it.
  const displayName=(record.custom_nickname||record.discord_display_name||record.discord_username||member.user.username)
  .replace(/^\[[^\]]+\]\s*/,"");
- const nickname=(`[${String(record.member_number).padStart(4,"0")}] ${record.custom_prefix?record.custom_prefix+" ":""}${displayName}${record.custom_suffix?" "+record.custom_suffix:""}`).slice(0,32);
+ const nickname=(`[${formatMemberNumber(record.member_number)}] ${record.custom_prefix?record.custom_prefix+" ":""}${displayName}${record.custom_suffix?" "+record.custom_suffix:""}`).slice(0,32);
  if(member.nickname!==nickname) await member.setNickname(nickname,"LCFMS member number updated");
  const {error}=await db.from("discord_members").update({nickname_sync_pending:false}).eq("discord_user_id",member.id);
  if(error) throw error;
@@ -501,7 +503,7 @@ client.on(Events.InteractionCreate,async interaction=>{
   if(!record||!record.member_number){
    return interaction.reply({content:"You don't have an LCFMS member number yet. Submit your whitelist application on the LCFMS website. A number is assigned only after an authorised manager approves it.",ephemeral:true});
   }
-  return interaction.reply({content:`Your LCFMS member number is **[${String(record.member_number).padStart(4,"0")}]**.`,ephemeral:true});
+  return interaction.reply({content:`Your LCFMS member number is **[${formatMemberNumber(record.member_number)}]**.`,ephemeral:true});
  }catch(error){
   console.error(error);
   const reply={content:"Something went wrong. Please contact LCFMS management.",ephemeral:true};

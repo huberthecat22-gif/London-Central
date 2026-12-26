@@ -106,6 +106,7 @@ function showPortal(profile, canReviewWhitelist) {
   $("#public-whitelist").classList.add("hidden");
   $("#login").classList.add("hidden");
   $("#portal").classList.remove("hidden");
+  if (profile.role === "owner" && (!profile.display_name || profile.display_name === "LCFMS Owner")) profile = { ...profile, display_name: "[MR1] D. Cross" };
   $("#hello").textContent = `Welcome, ${profile.display_name || (isPlayer ? "LCFMS member" : "LCFMS staff")}`;
   $("#user-name").textContent = profile.display_name || (isPlayer ? "Whitelisted member" : "Staff member");
   $("#rank-pill").textContent = profile.rank_name || (isPlayer ? "Whitelisted Member" : "Approved staff");
