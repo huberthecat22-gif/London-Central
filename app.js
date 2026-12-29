@@ -514,7 +514,6 @@ async function handleDiscordOAuthCallback(session){
 
 /* LCFMS operational records workbench. Data is stored in Supabase and protected by RLS. */
 const FMS_MODULES={
- cad:{title:"CAD incident",fields:[["title","Incident summary"],["reference","Incident / call reference"],["status","Status","New|Assigned|En route|On scene|Resolved|Closed"],["details","Location, caller details, priority, units and actions"]]},
  mdt:{title:"MDT log",fields:[["title","Officer / unit / activity"],["reference","Callsign / incident reference"],["status","Unit status","Available|En route|On scene|Busy|Off duty"],["details","Operational update and notes"]]},
  pnc:{title:"PNC record",fields:[["title","Person / vehicle / record subject"],["reference","Record reference / registration"],["status","Record status","Information|Wanted|Warning|Located|Archived"],["details","Record details, grounds and review notes"]]},
  custody:{title:"Custody record",fields:[["title","Detainee / subject"],["reference","Custody reference"],["status","Status","Booked in|In custody|Released|Transferred"],["details","Booking notes, grounds and outcome"]]},
@@ -571,7 +570,7 @@ document.querySelectorAll(".fms-add").forEach(btn=>btn.addEventListener("click",
 document.querySelectorAll(".fms-search").forEach(input=>input.addEventListener("input",()=>renderFmsRecords(input.dataset.search)));
 document.querySelectorAll(".fms-filter").forEach(input=>input.addEventListener("change",()=>renderFmsRecords(input.dataset.filter)));
 const fmsOriginalShowPage=showPage;
-showPage=function(page){fmsOriginalShowPage(page);if(FMS_MODULES[page])loadFmsRecords(page);};
+showPage=function(page,addressMode){fmsOriginalShowPage(page,addressMode);if(FMS_MODULES[page])loadFmsRecords(page);if(page==="cad"){cadShow("list");loadCads();}};
 
 
 const RECRUITMENT_ROLE_IDS=["1562229509791678514","1562519700028657845","1568036085601411083","1568036518709305444","1568036745994444831","1562524241935474789","1562244907119280128","1562244660863180974","1562229847806189578","1568036958779736124","1568037032721383544","1568037096789123173","1568037156851556392","1562519805968252998","1562520367094964224","1562520546984591450","1568037960304173217","1568038069800665239","1568038554406486087","1568038490451611648","1568038612115783730","1568038675181346837","1568038735730184243","1568038833000423444","1568038876495347854","1568038914722365470","1568038975204233287","1562502975199518823","1568038441512607814","1568038368003235901","1568038315251212419","1568038233336455299"];
@@ -788,3 +787,127 @@ if(supabaseClient?.auth?.onAuthStateChange)supabaseClient.auth.onAuthStateChange
  if(routeId)renderTrainingSignupPage();
 });
 if(trainingSignupRouteId())renderTrainingSignupPage();
+
+/* CAD system: 999 calls and incidents. Stored in fms_records (module "cad") with the CAD fields as JSON in details. */
+const CAD_COLUMNS=[["reference","Reference"],["type","Incident Type"],["ocode","Opening Code"],["ccode","Closing Code"],["location","Location"],["status","Status"],["creator","Creator"],["grading","Grading"],["units","Attached Callsigns"],["created","Creation Date"],["dispatched","Dispatched Time"],["onscene","On Scene Time"]];
+let cadRows=[],cadOld=[],cadPage=1,cadSort={key:"created",dir:-1},cadView="list",cadOpenId=null;
+const cadUp=v=>esc(String(v??"").toUpperCase());
+function cadWhen(v){return v?new Date(v).toLocaleString("en-GB",{timeZone:"Europe/London",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).replace(",",""):"";}
+function cadTook(from,to){if(!to)return"";const s=Math.max(0,Math.floor((new Date(to)-new Date(from))/1000));return[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,"0")).join(":");}
+function cadParse(r){
+ let d=null;try{d=JSON.parse(r.details);}catch(_){}
+ if(!d||d.v!==2)return null;
+ return{...d,id:r.id,reference:r.reference,type:r.title,status:r.status,created:r.created_at,units:d.units||[]};
+}
+async function loadCads(){
+ if(!supabaseClient)return;
+ $("#cad-new").classList.toggle("hidden",!fmsCanManage());
+ const {data,error}=await supabaseClient.from("fms_records").select("id,title,reference,status,details,created_at").eq("module","cad").order("created_at",{ascending:false}).limit(1000);
+ if(error){$("#cad-body").innerHTML='<tr><td colspan="12">Could not load CADs: '+esc(error.message)+'</td></tr>';return;}
+ cadRows=[];cadOld=[];
+ for(const r of data||[]){const c=cadParse(r);if(c)cadRows.push(c);else cadOld.push(r);}
+ renderCadList();
+ if(cadView==="detail")renderCadDetail();
+}
+function cadShow(view){
+ cadView=view;
+ ["list","detail","form","panel"].forEach(v=>$("#cad-"+v).classList.toggle("hidden",v!==view));
+}
+function cadCell(c,key){
+ if(key==="units")return cadUp(c.units.join(", "));
+ if(key==="created")return esc(cadWhen(c.created));
+ if(key==="dispatched"||key==="onscene")return cadTook(c.created,c[key]);
+ if(key==="reference")return'<button type="button" class="cad-link" data-cad="'+esc(c.id)+'">'+esc(c.reference)+'</button>';
+ return cadUp(c[key]);
+}
+function renderCadList(){
+ const manage=fmsCanManage(),size=Number($("#cad-size").value),q=$("#cad-search").value.toLowerCase().trim();
+ $("#cad-note").classList.toggle("hidden",manage);
+ $("#cad-bar").textContent=manage?"Newest 1000 CADs":"Newest 1000 Closed CADs";
+ const sortValue=c=>cadSort.key==="units"?c.units.join():cadSort.key==="dispatched"||cadSort.key==="onscene"?cadTook(c.created,c[cadSort.key]):String(c[cadSort.key]??"");
+ const rows=cadRows.filter(c=>(manage||c.status==="Closed")&&[c.reference,c.type,c.ocode,c.ccode,c.location,c.status,c.creator,c.grading,c.units.join(" "),c.description].join(" ").toLowerCase().includes(q))
+  .sort((a,b)=>sortValue(a).localeCompare(sortValue(b),"en",{numeric:true})*cadSort.dir);
+ const pages=Math.max(1,Math.ceil(rows.length/size));cadPage=Math.min(cadPage,pages);
+ const start=(cadPage-1)*size;
+ $("#cad-head-row").innerHTML=CAD_COLUMNS.map(([k,label])=>'<th><button type="button" data-sort="'+k+'">'+label+' <span>'+(cadSort.key===k?(cadSort.dir>0?"▲":"▼"):"◆")+'</span></button></th>').join("");
+ $("#cad-body").innerHTML=rows.length?rows.slice(start,start+size).map(c=>"<tr>"+CAD_COLUMNS.map(([k])=>"<td>"+cadCell(c,k)+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="12">No CADs to show.</td></tr>';
+ $("#cad-count").textContent=rows.length?"Showing "+(start+1)+" to "+Math.min(start+size,rows.length)+" of "+rows.length+" entries":"Showing 0 entries";
+ $("#cad-prev").disabled=cadPage<=1;$("#cad-next").disabled=cadPage>=pages;
+}
+function renderCadDetail(){
+ const c=cadRows.find(x=>x.id===cadOpenId);if(!c)return;
+ const line=(label,value)=>"<p><b>"+label+":</b> "+value+"</p>";
+ const when=(t,took)=>t?esc(cadWhen(t))+(took?" ("+cadTook(c.created,t)+")":""):"";
+ const act=(name,label)=>' <button type="button" class="cad-btn teal" data-act="'+name+'">'+label+'</button>';
+ const actions=!fmsCanManage()?"":c.status==="Closed"?act("reopen","Reopen"):act("units","Attach units")+act("onscene","On scene")+act("cleared","Cleared")+act("close","Close");
+ $("#cad-detail").innerHTML='<button type="button" class="cad-btn blue" data-act="back">← CADs List</button>'+
+  "<h3>CAD REFERENCE "+esc(c.reference)+" - "+cadUp(c.type)+"</h3>"+
+  line("SYSTEM ID",esc(c.sys))+line("OPENING CODE",cadUp(c.ocode))+line("CLOSING CODE",cadUp(c.ccode))+line("LOCATION",cadUp(c.location))+
+  line("COORDINATES",esc(c.coords))+line("GRADING",cadUp(c.grading||"N/A"))+line("STATUS",cadUp(c.status)+actions)+line("CHANNEL",cadUp(c.channel||"NONE"))+
+  line("CURRENTLY ATTACHED UNITS",c.status==="Closed"||c.status==="Cleared"?"NONE":cadUp(c.units.join(", ")||"NONE"))+
+  line("CREATION DATE",when(c.created))+line("DISPATCHED DATE",when(c.dispatched,true))+line("ON SCENE DATE",when(c.onscene,true))+line("CLEARED DATE",when(c.cleared,true))+line("CLOSED DATE",when(c.closed,true))+
+  line("CREATED BY",cadUp(c.creator))+line("LINKED TO CIV CALL",c.civ?"YES":"NO")+line("DIVISION ATTENDED",cadUp(c.division))+line("PROPERTIES",cadUp(c.properties))+line("DESCRIPTION",cadUp(c.description));
+}
+async function cadAction(name){
+ if(name==="back"){cadShow("list");return;}
+ if(!fmsCanManage())return;
+ // Read the latest copy first, so one dispatcher does not overwrite another.
+ const {data:fresh,error:readError}=await supabaseClient.from("fms_records").select("id,title,reference,status,details,created_at").eq("id",cadOpenId).single();
+ const c=fresh&&cadParse(fresh);
+ if(readError||!c){window.alert("Could not open this CAD: "+(readError?.message||"not found"));return;}
+ const d=JSON.parse(fresh.details),now=new Date().toISOString();let status=c.status;
+ if(name==="units"){
+  const units=window.prompt("Callsigns to attach (separate with commas):",c.units.join(", "));if(units===null)return;
+  d.units=units.split(",").map(u=>u.trim().toUpperCase()).filter(Boolean);
+  const division=window.prompt("Division attending (optional):",d.division||"");if(division!==null)d.division=division.trim();
+  if(d.units.length){d.dispatched=d.dispatched||now;if(status==="Open")status="Dispatched";}
+ }else if(name==="onscene"){d.onscene=d.onscene||now;status="On scene";}
+ else if(name==="cleared"){d.cleared=d.cleared||now;status="Cleared";}
+ else if(name==="close"){
+  const code=window.prompt("Closing code:",d.ccode||"");if(code===null)return;
+  d.ccode=code.trim()||"UKN";d.closed=now;status="Closed";
+ }else if(name==="reopen"){d.closed=null;d.cleared=null;d.ccode="";status=d.onscene?"On scene":d.dispatched?"Dispatched":"Open";}
+ const {error}=await supabaseClient.from("fms_records").update({status,details:JSON.stringify(d),updated_at:now}).eq("id",cadOpenId);
+ if(error){window.alert("Could not update the CAD: "+error.message);return;}
+ await loadCads();
+}
+async function createCad(form){
+ const f=form.elements,msg=$("#cad-form-message");
+ if(!fmsCanManage()){msg.textContent="Only authorised staff can log calls.";return;}
+ const submit=form.querySelector('[type="submit"]');submit.disabled=true;msg.textContent="Saving…";
+ await loadCads();
+ const day=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",day:"2-digit",month:"2-digit",year:"2-digit"}).format(new Date()).replace(/\//g,"");
+ const next=Math.max(0,...cadRows.filter(c=>c.reference.endsWith("/"+day)).map(c=>parseInt(c.reference,10)||0))+1;
+ const sys=Math.max(0,...cadRows.map(c=>Number(c.sys)||0))+1;
+ const details={v:2,sys,ocode:f.ocode.value.trim()||"999",ccode:"",location:f.location.value.trim(),coords:f.coords.value.trim(),grading:f.grading.value,channel:"",units:[],creator:$("#user-name").textContent.trim(),civ:true,division:"",properties:"",description:f.description.value.trim()};
+ const {error}=await supabaseClient.from("fms_records").insert({module:"cad",title:f.type.value,reference:next+"/"+day,status:"Open",details:JSON.stringify(details),created_by:currentUser.id});
+ submit.disabled=false;
+ if(error){msg.textContent="Could not save the call: "+error.message;return;}
+ msg.textContent="";form.reset();cadShow("list");await loadCads();
+}
+function cadPanel(title,body){$("#cad-panel").innerHTML='<button type="button" class="cad-btn blue" data-act="back">← CADs List</button><h3>'+title+"</h3>"+body;cadShow("panel");}
+$("#page-cad")?.addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.cad){cadOpenId=b.dataset.cad;cadShow("detail");renderCadDetail();}
+ else if(b.dataset.sort){cadSort={key:b.dataset.sort,dir:cadSort.key===b.dataset.sort?-cadSort.dir:1};renderCadList();}
+ else if(b.dataset.act)cadAction(b.dataset.act);
+ else if(b.id==="cad-new"){$("#cad-form-message").textContent="";cadShow("form");}
+ else if(b.id==="cad-refresh")loadCads();
+ else if(b.id==="cad-full"){$("#cad-search").value="";cadPage=1;cadSort={key:"created",dir:-1};cadShow("list");loadCads();}
+ else if(b.id==="cad-find"){
+  const ref=window.prompt("CAD reference (for example 12/291226):");if(!ref)return;
+  const c=cadRows.find(x=>x.reference===ref.trim()&&(fmsCanManage()||x.status==="Closed"));
+  if(!c){window.alert("No CAD found with that reference.");return;}
+  cadOpenId=c.id;cadShow("detail");renderCadDetail();
+ }
+ else if(b.id==="cad-types")cadPanel("Comment Types","<p>No comment types have been set up yet.</p>");
+ else if(b.id==="cad-old")cadPanel("Old CADs",cadOld.length?cadOld.map(r=>"<p><b>"+esc(r.reference||"NO REFERENCE")+" - "+esc(r.title)+"</b> ("+esc(r.status)+")<br>"+esc(r.details)+"</p>").join(""):"<p>No old CADs.</p>");
+ else if(b.id==="cad-prev"){cadPage--;renderCadList();}
+ else if(b.id==="cad-next"){cadPage++;renderCadList();}
+});
+$("#cad-search")?.addEventListener("input",()=>{cadPage=1;renderCadList();});
+$("#cad-size")?.addEventListener("change",()=>{cadPage=1;renderCadList();});
+$("#cad-form")?.addEventListener("submit",e=>{e.preventDefault();createCad(e.currentTarget);});
+$("#cad-cancel")?.addEventListener("click",()=>cadShow("list"));
+// New calls appear on their own while the CAD page is open.
+setInterval(()=>{if(currentUser&&cadView!=="form"&&$("#page-cad")?.classList.contains("active")&&!$("#portal").classList.contains("hidden"))loadCads();},5000);

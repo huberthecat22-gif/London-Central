@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#10151d">
-  <title>LCFMS | London Central</title><link rel="stylesheet" href="/styles.css?v=lc-bg-5">
+  <title>LCFMS | London Central</title><link rel="stylesheet" href="/styles.css?v=lc-cad-1">
 </head>
 <body>
   <section id="public-home" class="public-screen">
@@ -160,7 +160,28 @@
 <section id="recruitment-my-applications" class="panel"><div class="panel-head"><div><h2>My applications</h2><p>Track applications you have submitted</p></div></div><div id="recruitment-my-list" class="empty-state">Loading your applications…</div></section>
 </section>
         <section class="page" id="page-mdt"><div class="page-heading"><div><div class="eyebrow">OPERATIONS / FIELD TOOLS</div><h1>Unit MDT</h1><p>Officer activity, unit updates and operational notes.</p></div><button class="primary fms-add" data-module="mdt">＋ New MDT log</button></div><div class="fms-toolbar"><input class="fms-search" data-search="mdt" placeholder="Search MDT logs"><select class="fms-filter" data-filter="mdt"><option value="">All statuses</option><option>Available</option><option>En route</option><option>On scene</option><option>Busy</option><option>Off duty</option></select></div><div class="fms-record-list" id="records-mdt">Loading MDT records…</div></section>
-        <section class="page" id="page-cad"><div class="page-heading"><div><div class="eyebrow">OPERATIONS / DISPATCH</div><h1>CAD / Dispatch</h1><p>Incident log, tasking and dispatch status board.</p></div><button class="primary fms-add" data-module="cad">＋ Create incident</button></div><div class="fms-toolbar"><input class="fms-search" data-search="cad" placeholder="Search incident, location or reference"><select class="fms-filter" data-filter="cad"><option value="">All statuses</option><option>New</option><option>Assigned</option><option>En route</option><option>On scene</option><option>Resolved</option><option>Closed</option></select></div><div class="fms-record-list" id="records-cad">Loading incidents…</div></section>
+        <section class="page" id="page-cad">
+          <div class="cad-title"><h1>CADs List</h1><button type="button" class="cad-btn teal" id="cad-refresh">Refresh</button><button type="button" class="cad-btn blue" id="cad-full">Full CADs list</button><button type="button" class="cad-btn blue" id="cad-find">Find CAD</button><button type="button" class="cad-btn blue" id="cad-types">Comment Types</button><button type="button" class="cad-btn blue" id="cad-old">Old CADs</button><button type="button" class="cad-btn red hidden" id="cad-new">New 999 call</button></div>
+          <div id="cad-list">
+            <p id="cad-note" class="cad-note hidden">Only closed CADs are displayed, because you don't have permission to view open CADs.</p>
+            <div class="cad-controls"><label><select id="cad-size"><option>10</option><option>25</option><option>50</option><option>100</option></select> entries per page</label><label>Search: <input id="cad-search" type="search"></label></div>
+            <div class="cad-bar" id="cad-bar">Newest 1000 CADs</div>
+            <div class="cad-scroll"><table class="cad-table"><thead><tr id="cad-head-row"></tr></thead><tbody id="cad-body"><tr><td colspan="12">Loading CADs…</td></tr></tbody></table></div>
+            <div class="cad-controls"><span id="cad-count"></span><span><button type="button" class="cad-btn blue" id="cad-prev">Previous</button> <button type="button" class="cad-btn blue" id="cad-next">Next</button></span></div>
+          </div>
+          <div id="cad-detail" class="cad-box hidden"></div>
+          <div id="cad-panel" class="cad-box hidden"></div>
+          <form id="cad-form" class="cad-box cad-form hidden"><h3>New 999 call</h3>
+            <label>Incident type<select name="type"><option>(MPS)</option><option>(LFB)</option><option>(LAS)</option><option>Emergency</option><option>Unit-generated activity</option></select></label>
+            <label>Opening code<input name="ocode" value="999" maxlength="80" required></label>
+            <label>Grading<select name="grading"><option>Immediate</option><option>Significant</option><option>Extended</option><option>Referred</option></select></label>
+            <label>Location<input name="location" maxlength="160" required></label>
+            <label>Coordinates (optional)<input name="coords" maxlength="60"></label>
+            <label>Description<textarea name="description" maxlength="2000" rows="4" required></textarea></label>
+            <div><button type="submit" class="cad-btn red">Log call</button> <button type="button" class="cad-btn blue" id="cad-cancel">Cancel</button></div>
+            <p id="cad-form-message"></p>
+          </form>
+        </section>
         <section class="page" id="page-pnc"><div class="page-heading"><div><div class="eyebrow">OPERATIONS / RECORDS</div><h1>PNC records</h1><p>Search authorised person, vehicle and intelligence records.</p></div><button class="primary fms-add" data-module="pnc">＋ Add PNC record</button></div><div class="fms-toolbar"><input class="fms-search" data-search="pnc" placeholder="Search person, vehicle or reference"><select class="fms-filter" data-filter="pnc"><option value="">All statuses</option><option>Information</option><option>Wanted</option><option>Warning</option><option>Located</option><option>Archived</option></select></div><div class="fms-record-list" id="records-pnc">Loading PNC records…</div></section>
         <section class="page" id="page-custody"><div class="page-heading"><div><div class="eyebrow">OPERATIONS / CUSTODY</div><h1>Custody</h1><p>Custody booking, detention records and release outcomes.</p></div><button class="primary fms-add" data-module="custody">＋ New custody record</button></div><div class="fms-toolbar"><input class="fms-search" data-search="custody" placeholder="Search detainee, reference or details"><select class="fms-filter" data-filter="custody"><option value="">All statuses</option><option>Booked in</option><option>In custody</option><option>Released</option><option>Transferred</option></select></div><div class="fms-record-list" id="records-custody">Loading custody records…</div></section>
         <section class="page" id="page-hr"><div class="page-heading"><div><div class="eyebrow">PEOPLE / HUMAN RESOURCES</div><h1>Human Resources</h1><p>Personnel changes, promotions, commendations and staff matters.</p></div><button class="primary fms-add" data-module="hr">＋ New HR record</button></div><div class="fms-toolbar"><input class="fms-search" data-search="hr" placeholder="Search personnel records"><select class="fms-filter" data-filter="hr"><option value="">All statuses</option><option>Open</option><option>Under review</option><option>Approved</option><option>Rejected</option><option>Closed</option></select></div><div class="fms-record-list" id="records-hr">Loading HR records…</div></section>
@@ -183,5 +204,5 @@
     </div>
   </section>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/config.js"></script><script src="/app.js?v=lc-routes-1"></script>
+  <script src="/config.js"></script><script src="/app.js?v=lc-cad-1"></script>
 </body></html>
