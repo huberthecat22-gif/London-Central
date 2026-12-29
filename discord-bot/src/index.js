@@ -604,11 +604,21 @@ async function whitelistLock(guild,confirmed){
  if(problems.length)return ("Nothing was changed. Fix these first:\n"+problems.join("\n")).slice(0,1950);
  const without=await membersWithoutAccess(guild);
  if(without.length&&!confirmed)return "Nothing was changed. **"+without.length+"** current members have neither Member nor Whitelisted and would be locked out. Run `/whitelist-setup action:lock confirm:True` if that is what you want.";
+ // Roles that lose the whitelist channel: Member, Whitelisted and any other role specifically let into it.
+ const hideFrom=new Set([role.id,whitelisted.id]);
+ for(const [id,o] of gate.permissionOverwrites.cache){
+  const target=guild.roles.cache.get(id);
+  if(target&&id!==guild.roles.everyone.id&&!target.managed&&o.allow.has(PermissionFlagsBits.ViewChannel))hideFrom.add(id);
+ }
  const me=guild.members.me,failed=[];
  const step=async(channel,target,values)=>{try{await setOverwrite(channel,target,values);return true;}catch(error){failed.push(channel.name+": "+error.message);return false;}};
  // The bot keeps its own right to post there before everyone else is made read-only.
  if(!await step(gate,me.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true}))return ("Nothing was changed. "+failed[0]).slice(0,1950);
  if(!await step(gate,guild.roles.everyone.id,{ViewChannel:true,SendMessages:false,ReadMessageHistory:true}))return ("Nothing else was changed. "+failed[0]).slice(0,1950);
+ // The Owner keeps the channel. Then whitelisted people lose it, so only people still waiting see it.
+ const owner=await guild.members.fetch(WHITELIST_OWNER_ID).catch(()=>null);
+ if(owner)await step(gate,owner.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});
+ for(const id of hideFrom)await step(gate,id,{ViewChannel:false});
  let done=0;
  for(const channel of open){
   // The bot and approved members are allowed in first, so nobody is cut off half way.
@@ -617,7 +627,7 @@ async function whitelistLock(guild,confirmed){
   if(!await step(channel,whitelisted.id,{ViewChannel:true}))continue;
   if(await step(channel,guild.roles.everyone.id,{ViewChannel:false}))done++;
  }
- return ("Locked "+done+" of "+open.length+" channels. New members now see only <#"+WHITELIST_CHANNEL_ID+">. Private staff channels were not touched. To reverse this, use `/whitelist-setup action:unlock`."+(failed.length?"\n❌ "+failed.join("\n❌ "):"")).slice(0,1950);
+ return ("Locked "+done+" of "+open.length+" channels. New members now see only <#"+WHITELIST_CHANNEL_ID+">, and whitelisted members no longer see it. Private staff channels were not touched. To reverse this, use `/whitelist-setup action:unlock`."+(failed.length?"\n❌ "+failed.join("\n❌ "):"")).slice(0,1950);
 }
 async function whitelistUnlock(guild){
  const {data,error}=await db.from("lcfms_channel_backup").select("channel_id,target_id,previous").limit(5000);
