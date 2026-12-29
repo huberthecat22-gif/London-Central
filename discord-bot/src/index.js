@@ -243,9 +243,10 @@ function recruitmentLine(item){
 function recruitmentServiceText(service,items){
  const sorted=[...items].sort((x,y)=>String(x.title).localeCompare(String(y.title),"en",{numeric:true}));
  return service.divisions.map(division=>{
-  const mine=division?sorted.filter(x=>policeDivision(x.title)===division):sorted;
-  const command=mine.filter(x=>COMMAND_TITLE.test(x.title)).map(recruitmentLine);
-  const specialists=mine.filter(x=>!COMMAND_TITLE.test(x.title));
+  const mine=division?sorted.filter(x=>(x.division||policeDivision(x.title))===division):sorted;
+  const isCommand=x=>x.category?x.category==="command":COMMAND_TITLE.test(x.title);
+  const command=mine.filter(isCommand).map(recruitmentLine);
+  const specialists=mine.filter(x=>!isCommand(x));
   let specialist;
   if(service.key==="LAS"){
    specialist=[1,2,3,4].map(tier=>specialists.filter(x=>ambulanceTier(x.title)===tier).map(recruitmentLine).join("\n"))
@@ -258,7 +259,7 @@ function recruitmentServiceText(service,items){
 }
 function recruitmentDirectoryEmbeds(opportunities){
  const texts=RECRUITMENT_SERVICES.map(service=>recruitmentServiceText(service,
-  opportunities.filter(x=>(recruitmentServiceFromTitle(x.title)||x.service||"MPS")===service.key)));
+  opportunities.filter(x=>((x.category?x.service:recruitmentServiceFromTitle(x.title)||x.service)||"MPS")===service.key)));
  // Discord allows 6000 characters per message: shorten the longest section, a whole line at a time.
  const hidden=[0,0,0];
  const lines=texts.map(t=>t.split("\n"));
@@ -279,13 +280,13 @@ function recruitmentDirectoryEmbeds(opportunities){
 let recruitmentLastMessage=null,recruitmentLastPayload=null;
 async function publishPendingRecruitmentOpportunities(){
  const {data:opportunities,error}=await db.from("recruitment_opportunities")
-  .select("id,title,service,opens_at,closes_at,discord_message_id,discord_channel_id")
+  .select("id,title,service,division,category,opens_at,closes_at,discord_message_id,discord_channel_id")
   .order("id",{ascending:true}).limit(100);
  if(error)throw error;
  // Repair the saved department as well as the Discord display. This corrects
  // opportunities that were previously stored under the wrong service.
  for(const item of opportunities||[]){
-  const service=recruitmentServiceFromTitle(item.title);
+  const service=item.category?null:recruitmentServiceFromTitle(item.title); // a chosen section wins over the title
   if(service && item.service!==service){
    const {error:updateError}=await db.from("recruitment_opportunities").update({service}).eq("id",item.id);
    if(updateError)console.error("Recruitment department correction failed:",item.id,updateError.message);
