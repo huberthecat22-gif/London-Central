@@ -697,9 +697,44 @@ function renderRecruitmentQuestionEditor(){
 function setRecruitmentQuestions(questions){recruitmentQuestionItems=normaliseRecruitmentQuestions(questions);if(!recruitmentQuestionItems.length)recruitmentQuestionItems=[{type:"text",label:"",required:true,options:[]}];renderRecruitmentQuestionEditor();}
 function setRecruitmentFormMode(editing){const form=$("#recruitment-create-form");form.querySelector(".panel-head h2").textContent=editing?"Edit Career Opportunity":"Create Career Opportunity";form.querySelector(".panel-head p").textContent=editing?"Change this opportunity and save":"Create a new recruitment opportunity";form.querySelector('[type="submit"]').textContent=editing?"Save changes":"Publish opportunity";$("#recruitment-create-message").textContent="";}
 function resetRecruitmentForm(){recruitmentEditingId=null;$("#recruitment-create-form").reset();showRecruitmentSection();setRecruitmentQuestions([]);setRecruitmentFormMode(false);}
-// Spells out the chosen section, because the closed dropdown only shows the last part.
-function showRecruitmentSection(){const note=$("#recruitment-section-chosen"),option=$("#recruitment-create-form").elements.namedItem("service").selectedOptions[0];if(!note)return;const [,division]=(option?.value||"").split("|");note.textContent=option?.value?"Listed under: "+[option.parentElement.label,division,option.textContent.trim()].filter(Boolean).join(" › "):"";}
-$("#recruitment-create-form")?.elements.namedItem("service").addEventListener("change",showRecruitmentSection);
+// Blue and white picker drawn over the hidden Service dropdown, which still holds the value.
+const careerSelect=()=>$("#recruitment-create-form")?.elements.namedItem("service");
+function showRecruitmentSection(){
+ const select=careerSelect(),button=$("#career-picker-button");if(!select||!button)return;
+ const option=select.selectedOptions[0],[,division,category]=(option?.value||"").split("|");
+ button.innerHTML=category?'<span><small>'+esc(option.parentElement.label+(division?" · "+division:""))+'</small>'+esc(option.textContent.trim())+'</span>':'<span class="career-picker-empty">Choose where to list this career</span>';
+ $("#career-picker-list").querySelectorAll('[role="option"]').forEach(x=>x.setAttribute("aria-selected",String(x.dataset.value===option?.value)));
+}
+function toggleCareerPicker(open){
+ const list=$("#career-picker-list"),button=$("#career-picker-button");
+ list.classList.toggle("hidden",!open);button.setAttribute("aria-expanded",String(open));
+ if(open)(list.querySelector('[aria-selected="true"]')||list.querySelector('[role="option"]'))?.focus();
+}
+(function buildCareerPicker(){
+ const select=careerSelect(),list=$("#career-picker-list"),button=$("#career-picker-button");if(!select||!list)return;
+ const add=(parent,tag,className,text)=>{const el=document.createElement(tag);el.className=className;if(text)el.textContent=text;parent.append(el);return el;};
+ for(const group of select.querySelectorAll("optgroup")){
+  const box=add(list,"div","career-picker-group");box.setAttribute("role","group");box.setAttribute("aria-label",group.label);
+  add(box,"div","career-picker-service",group.label);
+  for(const option of group.children){
+   if(option.disabled){add(box,"div","career-picker-division",option.textContent.trim());continue;}
+   const item=add(box,"button","career-picker-option",option.textContent.trim());item.type="button";item.setAttribute("role","option");item.dataset.value=option.value;
+   const division=option.value.split("|")[1];if(division)item.setAttribute("aria-label",division+", "+item.textContent);
+   item.addEventListener("click",()=>{select.value=option.value;showRecruitmentSection();toggleCareerPicker(false);button.focus();});
+  }
+ }
+ button.addEventListener("click",()=>toggleCareerPicker(list.classList.contains("hidden")));
+ list.parentElement.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){toggleCareerPicker(false);button.focus();return;}
+  if(e.key!=="ArrowDown"&&e.key!=="ArrowUp")return;
+  e.preventDefault();if(list.classList.contains("hidden")){toggleCareerPicker(true);return;}
+  const items=[...list.querySelectorAll('[role="option"]')],i=items.indexOf(document.activeElement);
+  items[(i+(e.key==="ArrowDown"?1:-1)+items.length)%items.length].focus();
+ });
+ list.parentElement.addEventListener("focusout",e=>{if(e.relatedTarget&&!list.parentElement.contains(e.relatedTarget))toggleCareerPicker(false);});
+ document.addEventListener("click",e=>{if(!list.parentElement.contains(e.target))toggleCareerPicker(false);});
+ showRecruitmentSection();
+})();
 function toLocalInput(value){const d=new Date(value);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
 async function editRecruitmentOpportunity(item){await setupRecruitmentAccess();if(!recruitmentIsOwner)return;const form=$("#recruitment-create-form");form.reset();recruitmentEditingId=item.id;const fields=form.elements;fields.namedItem("service").value=item.category?[item.service,item.division||"",item.category].join("|"):"";showRecruitmentSection();fields.namedItem("title").value=item.title||"";fields.namedItem("opens_at").value=toLocalInput(item.opens_at);fields.namedItem("closes_at").value=toLocalInput(item.closes_at);fields.namedItem("prerequisites").value=item.prerequisites||"";fields.namedItem("description").value=item.description||"";setRecruitmentQuestions(item.questions||[]);setRecruitmentFormMode(true);$("#recruitment-detail").classList.add("hidden");form.classList.remove("hidden");form.scrollIntoView({behavior:"smooth",block:"start"});}
 $("#add-recruitment-question")?.addEventListener("click",()=>{if(recruitmentQuestionItems.length>=8)return;$("#recruitment-question-type-menu").classList.toggle("hidden");});
@@ -707,6 +742,7 @@ $("#add-text-recruitment-question")?.addEventListener("click",()=>{if(recruitmen
 $("#add-checkbox-recruitment-question")?.addEventListener("click",()=>{if(recruitmentQuestionItems.length>=8)return;recruitmentQuestionItems.push({type:"checkbox",label:"",required:true,options:["",""]});$("#recruitment-question-type-menu").classList.add("hidden");renderRecruitmentQuestionEditor();});
 $("#recruitment-create-form")?.addEventListener("submit",async e=>{
  e.preventDefault();const form=e.currentTarget,msg=$("#recruitment-create-message");await setupRecruitmentAccess();if(!recruitmentCanCreate){msg.textContent="You are not authorised to create recruitment opportunities.";return;}
+ if(!careerSelect().value){msg.textContent="Choose where to list this career under Service.";return;}
  const f=new FormData(form),opens=new Date(f.get("opens_at")),closes=new Date(f.get("closes_at")),prereq=String(f.get("prerequisites")).trim(),description=String(f.get("description")).trim();
  const questions=recruitmentQuestionItems.map(q=>({...q,label:q.label.trim(),options:q.type==="checkbox"?q.options.map(x=>x.trim()).filter(Boolean):[]}));
  const invalid=questions.some(q=>!q.label||(q.type==="checkbox"&&(!q.options.length||q.options.some(x=>!x))));
