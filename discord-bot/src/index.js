@@ -1,5 +1,5 @@
 require("dotenv").config();
-const { Client, GatewayIntentBits, Events, REST, Routes, SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
+const { Client, GatewayIntentBits, Events, REST, Routes, SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require("discord.js");
 const { createClient } = require("@supabase/supabase-js");
 
 const required=["DISCORD_BOT_TOKEN","DISCORD_CLIENT_ID","DISCORD_GUILD_ID","SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY"];
@@ -8,7 +8,12 @@ for(const key of required) if(!process.env[key]) throw new Error("Missing enviro
 const db=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers]});
 const commands=[
- new SlashCommandBuilder().setName("member").setDescription("Check your LCFMS member number")
+ new SlashCommandBuilder().setName("member").setDescription("Check your LCFMS member number"),
+ new SlashCommandBuilder().setName("whitelist-setup").setDescription("Owner: check, lock or unlock the whitelist gate")
+  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+  .addStringOption(o=>o.setName("action").setDescription("What to do").setRequired(true)
+   .addChoices({name:"check",value:"check"},{name:"lock",value:"lock"},{name:"unlock",value:"unlock"}))
+  .addBooleanOption(o=>o.setName("confirm").setDescription("Lock even if some current members would lose access"))
 ].map(c=>c.toJSON());
 
 async function getMemberRecord(discordUserId){
@@ -414,6 +419,234 @@ async function handleTrainingButton(interaction){
  return interaction.reply({content:"You are signed up for **"+notice.module_name+"**. See you there!",ephemeral:true}),true;
 }
 
+// ===== Automatic whitelist: roles, rejoin restore, welcome message and channel lock =====
+const WHITELIST_CHANNEL_ID=process.env.DISCORD_WHITELIST_CHANNEL_ID||"1587438551534936087";
+const WHITELIST_URL=process.env.WHITELIST_URL||"https://lcfms.vercel.app";
+const WHITELIST_OWNER_ID="960821533922705408";
+const WHITELIST_WELCOME_KEY="whitelist_welcome";
+// Every approved member gets these, plus the "Member" and "Whitelisted" roles.
+const APPROVED_ROLE_IDS=["1562227804198797445","1564385892364324915","1562231068860620862","1562232811790794752","1562233304285974628","1562230169375215766","1563237443191316650","1563237334516760728","1562475895103553636","1562475778342523021","1562915339107311737"];
+// Never handed out automatically, whatever the list says.
+const BLOCKED_PERMISSIONS=["Administrator","ManageGuild","ManageRoles","ManageChannels","BanMembers","KickMembers","ManageWebhooks"];
+
+function findRole(guild,envId,name){
+ return (envId&&guild.roles.cache.get(envId))||guild.roles.cache.find(r=>r.name.trim().toLowerCase()===name)||null;
+}
+const memberRole=guild=>findRole(guild,process.env.DISCORD_MEMBER_ROLE_ID,"member");
+const whitelistedRole=guild=>findRole(guild,process.env.DISCORD_WHITELIST_ROLE_ID,"whitelisted");
+const unverifiedRole=guild=>findRole(guild,process.env.DISCORD_UNVERIFIED_ROLE_ID,"unverified");
+const dangerous=role=>BLOCKED_PERMISSIONS.filter(p=>role.permissions.has(PermissionFlagsBits[p]));
+
+// Sorts the roles into those the bot can give and the reasons it cannot give the others.
+function approvedRoles(guild){
+ const give=[],problems=[],blocked=[];
+ const named=[["Member",memberRole(guild)],["Whitelisted",whitelistedRole(guild)]];
+ for(const [name,role] of named)if(!role)problems.push('No role called "'+name+'" was found');
+ const all=[...named.map(x=>x[1]),...APPROVED_ROLE_IDS.map(id=>guild.roles.cache.get(id)||(problems.push("Role "+id+" does not exist"),null))];
+ for(const role of new Set(all.filter(Boolean))){
+  if(dangerous(role).length)blocked.push(role.name+" (has "+dangerous(role).join(", ")+")");
+  else if(!role.editable)problems.push('Cannot give "'+role.name+'": move the bot\'s role above it and give the bot Manage Roles');
+  else give.push(role);
+ }
+ return {give,problems,blocked};
+}
+
+async function saveGrant(discordUserId,fields){
+ const {error}=await db.from("lcfms_role_grants").upsert({discord_user_id:discordUserId,...fields,updated_at:new Date().toISOString()},{onConflict:"discord_user_id"});
+ if(error)console.error("Could not record role grant (run 20261229_auto_whitelist.sql):",error.message);
+}
+
+// Gives every approved role. A failure is recorded and retried by the next scan.
+const grantsRunning=new Set();
+async function grantApprovedAccess(member){
+ if(grantsRunning.has(member.id))return false;
+ grantsRunning.add(member.id);
+ try{
+  const {give,problems,blocked}=approvedRoles(member.guild);
+  if(blocked.length)console.warn("Roles never given automatically:",blocked.join("; "));
+  const missing=give.filter(role=>!member.roles.cache.has(role.id));
+  if(missing.length){
+   try{await member.roles.add(missing,"LCFMS whitelist approved");}
+   catch(error){problems.push("Adding roles failed: "+error.message);}
+  }
+  const unverified=unverifiedRole(member.guild);
+  if(!problems.length&&unverified&&member.roles.cache.has(unverified.id)){
+   try{await member.roles.remove(unverified,"LCFMS whitelist approved");}
+   catch(error){problems.push("Removing the unverified role failed: "+error.message);}
+  }
+  if(problems.length){
+   console.error("Role assignment incomplete, will retry:",member.id,problems.join("; "));
+   await saveGrant(member.id,{granted_at:null,last_error:problems.join("; ").slice(0,1000)});
+   return false;
+  }
+  await saveGrant(member.id,{granted_at:new Date().toISOString(),last_error:null});
+  return true;
+ }finally{grantsRunning.delete(member.id);}
+}
+
+async function setNicknameOrQueue(member,record){
+ if(member.id===member.guild.ownerId)return; // Discord never lets a bot rename the server owner.
+ try{await syncNickname(member,record);}
+ catch(error){
+  console.error("Nickname not set yet:",member.id,error.message);
+  await db.from("discord_members").update({nickname_sync_pending:true}).eq("discord_user_id",member.id);
+ }
+}
+
+// Approved members get their roles once, and again if they leave and rejoin.
+// Roles that staff remove later are not forced back on.
+async function restoreApprovedMembers(){
+ const approved=[];
+ for(let from=0;;from+=1000){
+  const {data,error}=await db.from("discord_members").select("*").eq("whitelist_status","approved").order("discord_user_id").range(from,from+999);
+  if(error)throw error;
+  approved.push(...(data||[]));
+  if((data||[]).length<1000)break;
+ }
+ if(!approved.length)return;
+ const granted=new Map();
+ for(let from=0;;from+=1000){
+  const {data,error}=await db.from("lcfms_role_grants").select("discord_user_id,granted_at").order("discord_user_id").range(from,from+999);
+  if(error)throw new Error(error.message+" (run 20261229_auto_whitelist.sql)");
+  for(const row of data||[])granted.set(row.discord_user_id,row.granted_at);
+  if((data||[]).length<1000)break;
+ }
+ const guild=await client.guilds.fetch(process.env.DISCORD_GUILD_ID);
+ await ensureLcfmsGuildMembersLoaded(guild);
+ for(const record of approved){
+  const member=guild.members.cache.get(record.discord_user_id);
+  if(!member||member.user.bot)continue;
+  const at=granted.get(member.id);
+  if(at&&new Date(at).getTime()>=(member.joinedTimestamp||0))continue;
+  if(record.member_number)await setNicknameOrQueue(member,record);
+  await grantApprovedAccess(member);
+ }
+}
+
+async function welcomeBackMember(member){
+ const record=await getMemberRecord(member.id);
+ if(record?.whitelist_status!=="approved")return false; // unapproved members get nothing
+ if(record.member_number)await setNicknameOrQueue(member,record);
+ await grantApprovedAccess(member);
+ return true;
+}
+
+function welcomePayload(){
+ return {
+  embeds:[new EmbedBuilder().setColor(0x183c5c).setTitle("Welcome to London Central")
+   .setDescription("Before you can see the rest of the server, you need to be whitelisted.\n\n**1.** Press **Apply for whitelist** below to open the LCFMS website.\n**2.** Submit your application with your Roblox username and your Discord User ID.\n**3.** Wait for staff to review it.\n\nOnce you are approved, your member number, nickname and roles are added automatically. There is nothing else you need to do here.")
+   .setFooter({text:"London Central • LCFMS"})],
+  components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel("Apply for whitelist").setStyle(ButtonStyle.Link).setURL(WHITELIST_URL))]
+ };
+}
+async function postWhitelistWelcome(){
+ const channel=await client.channels.fetch(WHITELIST_CHANNEL_ID);
+ if(!channel?.isTextBased())throw new Error("Whitelist channel "+WHITELIST_CHANNEL_ID+" is not a text channel the bot can see.");
+ const {data:saved,error}=await db.from("lcfms_bot_messages").select("message_id,channel_id").eq("message_key",WHITELIST_WELCOME_KEY).maybeSingle();
+ if(error)throw error;
+ if(saved?.channel_id===channel.id){
+  try{const old=await channel.messages.fetch(saved.message_id);await old.edit(welcomePayload());return;}
+  catch(e){if(e.code!==10008)throw e;}
+ }
+ const message=await channel.send(welcomePayload());
+ const {error:saveError}=await db.from("lcfms_bot_messages").upsert({message_key:WHITELIST_WELCOME_KEY,message_id:message.id,channel_id:channel.id,updated_at:new Date().toISOString()},{onConflict:"message_key"});
+ if(saveError)throw saveError;
+}
+
+// ----- /whitelist-setup check | lock | unlock -----
+const LOCK_FLAGS=["ViewChannel","SendMessages","ReadMessageHistory"];
+function overwriteState(channel,targetId){
+ const o=channel.permissionOverwrites.cache.get(targetId),state={};
+ for(const flag of LOCK_FLAGS)state[flag]=o?.allow.has(PermissionFlagsBits[flag])?true:o?.deny.has(PermissionFlagsBits[flag])?false:null;
+ return state;
+}
+async function lockableChannels(guild){
+ const channels=[...(await guild.channels.fetch()).values()].filter(c=>c&&c.permissionOverwrites);
+ // Work out what a brand new member can see BEFORE anything is changed.
+ const open=channels.filter(c=>c.id!==WHITELIST_CHANNEL_ID&&c.permissionsFor(guild.roles.everyone).has(PermissionFlagsBits.ViewChannel));
+ return {channels,open};
+}
+async function membersWithoutAccess(guild){
+ await guild.members.fetch();
+ const roles=[memberRole(guild),whitelistedRole(guild)].filter(Boolean);
+ return [...guild.members.cache.values()].filter(m=>!m.user.bot&&m.id!==guild.ownerId&&!m.permissions.has(PermissionFlagsBits.Administrator)&&!roles.some(r=>m.roles.cache.has(r.id)));
+}
+async function whitelistCheck(guild){
+ const {give,problems,blocked}=approvedRoles(guild);
+ const {channels,open}=await lockableChannels(guild);
+ const me=guild.members.me;
+ const lines=["**Whitelist check** (nothing was changed)"];
+ lines.push("Roles that will be given ("+give.length+"): "+(give.map(r=>r.name).join(", ")||"none"));
+ if(blocked.length)lines.push("⚠️ Not given automatically, because they are staff-level: "+blocked.join("; "));
+ if(problems.length)lines.push("❌ "+problems.join("\n❌ "));
+ for(const p of ["ManageRoles","ManageNicknames","ManageChannels"])if(!me.permissions.has(PermissionFlagsBits[p]))lines.push("❌ The bot is missing the "+p+" permission");
+ if(!channels.some(c=>c.id===WHITELIST_CHANNEL_ID))lines.push("❌ Whitelist channel "+WHITELIST_CHANNEL_ID+" was not found");
+ lines.push("Channels a new member can still see, besides the whitelist channel ("+open.length+"): "+(open.map(c=>c.name).join(", ")||"none"));
+ lines.push("Current members with neither Member nor Whitelisted (they would be locked out): **"+(await membersWithoutAccess(guild)).length+"**");
+ return lines.join("\n").slice(0,1950);
+}
+async function setOverwrite(channel,targetId,values){
+ const {data,error}=await db.from("lcfms_channel_backup").select("channel_id").eq("channel_id",channel.id).eq("target_id",targetId).maybeSingle();
+ if(error)throw new Error(error.message+" (run 20261229_auto_whitelist.sql first)");
+ if(!data){ // keep the first, original state only
+  const {error:saveError}=await db.from("lcfms_channel_backup").insert({channel_id:channel.id,target_id:targetId,previous:overwriteState(channel,targetId)});
+  if(saveError)throw saveError;
+ }
+ await channel.permissionOverwrites.edit(targetId,values,{reason:"LCFMS whitelist lock"});
+}
+async function whitelistLock(guild,confirmed){
+ const role=memberRole(guild),whitelisted=whitelistedRole(guild);
+ if(!role||!whitelisted)return "Nothing was changed: the server needs roles called **Member** and **Whitelisted**.";
+ const {channels,open}=await lockableChannels(guild);
+ const gate=channels.find(c=>c.id===WHITELIST_CHANNEL_ID);
+ if(!gate)return "Nothing was changed: the whitelist channel was not found.";
+ const {problems}=approvedRoles(guild);
+ if(problems.length)return ("Nothing was changed. Fix these first:\n"+problems.join("\n")).slice(0,1950);
+ const without=await membersWithoutAccess(guild);
+ if(without.length&&!confirmed)return "Nothing was changed. **"+without.length+"** current members have neither Member nor Whitelisted and would be locked out. Run `/whitelist-setup action:lock confirm:True` if that is what you want.";
+ const me=guild.members.me,failed=[];
+ const step=async(channel,target,values)=>{try{await setOverwrite(channel,target,values);return true;}catch(error){failed.push(channel.name+": "+error.message);return false;}};
+ // The bot keeps its own right to post there before everyone else is made read-only.
+ if(!await step(gate,me.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true}))return ("Nothing was changed. "+failed[0]).slice(0,1950);
+ if(!await step(gate,guild.roles.everyone.id,{ViewChannel:true,SendMessages:false,ReadMessageHistory:true}))return ("Nothing else was changed. "+failed[0]).slice(0,1950);
+ let done=0;
+ for(const channel of open){
+  // The bot and approved members are allowed in first, so nobody is cut off half way.
+  if(!me.permissions.has(PermissionFlagsBits.Administrator)&&!await step(channel,me.id,{ViewChannel:true}))continue;
+  if(!await step(channel,role.id,{ViewChannel:true}))continue;
+  if(!await step(channel,whitelisted.id,{ViewChannel:true}))continue;
+  if(await step(channel,guild.roles.everyone.id,{ViewChannel:false}))done++;
+ }
+ return ("Locked "+done+" of "+open.length+" channels. New members now see only <#"+WHITELIST_CHANNEL_ID+">. Private staff channels were not touched. To reverse this, use `/whitelist-setup action:unlock`."+(failed.length?"\n❌ "+failed.join("\n❌ "):"")).slice(0,1950);
+}
+async function whitelistUnlock(guild){
+ const {data,error}=await db.from("lcfms_channel_backup").select("channel_id,target_id,previous").limit(5000);
+ if(error)throw new Error(error.message+" (run 20261229_auto_whitelist.sql first)");
+ if(!data?.length)return "There is nothing to undo.";
+ const channels=await guild.channels.fetch(),failed=[];let done=0;
+ // Re-open @everyone first, and take the bot's own access away last.
+ const order=row=>row.target_id===guild.roles.everyone.id?0:row.target_id===guild.members.me.id?2:1;
+ for(const row of [...data].sort((a,b)=>order(a)-order(b))){
+  const channel=channels.get(row.channel_id);
+  try{
+   if(channel)await channel.permissionOverwrites.edit(row.target_id,row.previous,{reason:"LCFMS whitelist unlock"});
+   const {error:deleteError}=await db.from("lcfms_channel_backup").delete().eq("channel_id",row.channel_id).eq("target_id",row.target_id);
+   if(deleteError)throw deleteError;
+   done++;
+  }catch(e){failed.push((channel?.name||row.channel_id)+": "+e.message);}
+ }
+ return ("Restored "+done+" of "+data.length+" permission settings."+(failed.length?"\n❌ "+failed.join("\n❌ "):"")).slice(0,1950);
+}
+async function handleWhitelistSetup(interaction){
+ if(interaction.user.id!==WHITELIST_OWNER_ID&&interaction.user.id!==interaction.guild?.ownerId)
+  return interaction.reply({content:"Only the LCFMS Owner can use this command.",ephemeral:true});
+ await interaction.deferReply({ephemeral:true});
+ const action=interaction.options.getString("action",true);
+ const text=action==="lock"?await whitelistLock(interaction.guild,interaction.options.getBoolean("confirm")===true)
+  :action==="unlock"?await whitelistUnlock(interaction.guild):await whitelistCheck(interaction.guild);
+ return interaction.editReply({content:text});
+}
+
 // Approved website applications are the only trigger for allocating a new number.
 async function processApprovedApplications(){
  const {data:applications,error}=await db.from("whitelist_applications")
@@ -446,18 +679,10 @@ async function processApprovedApplications(){
     updated_at:new Date().toISOString()
    }).eq("discord_user_id",member.id);
    if(updateError) throw updateError;
-   // Discord may refuse the nickname (server owner, or a role above the bot).
-   // That must not stop the whitelist role: keep the nickname pending and carry on.
-   try{await syncNickname(member,record);}
-   catch(nicknameError){
-    console.error("Nickname not set yet:",member.id,nicknameError.message);
-    const {error:pendingError}=await db.from("discord_members").update({nickname_sync_pending:true}).eq("discord_user_id",member.id);
-    if(pendingError) throw pendingError;
-   }
-   if(process.env.DISCORD_WHITELIST_ROLE_ID){
-    const role=await guild.roles.fetch(process.env.DISCORD_WHITELIST_ROLE_ID);
-    if(role&&!member.roles.cache.has(role.id)) await member.roles.add(role,"LCFMS website whitelist approved");
-   }
+   // A refused nickname must not stop the roles. Failed roles are retried by the restore scan.
+   await db.from("lcfms_role_grants").delete().eq("discord_user_id",member.id); // fresh approval: grant again
+   await setNicknameOrQueue(member,record);
+   await grantApprovedAccess(member);
    const {error:processedError}=await db.from("whitelist_applications")
     .update({processed_at:new Date().toISOString()}).eq("id",application.id).eq("status","approved");
    if(processedError) throw processedError;
@@ -496,6 +721,9 @@ client.once(Events.ClientReady,async ready=>{
  await syncWhitelistReviewerRole().catch(error=>console.error("Whitelist reviewer role sync failed:",error.message));
  await syncTrainingNoticeCreatorRoles().catch(error=>console.error("Training notice role sync failed:",error.message));
  await syncRecruitmentCreatorRoles().catch(error=>console.error("Recruitment creator role sync failed:",error.message));
+ await postWhitelistWelcome().catch(error=>console.error("Whitelist welcome message failed:",error.message));
+ await restoreApprovedMembers().catch(error=>console.error("Approved member restore failed:",error.message));
+ every(30000,"Approved member restore",restoreApprovedMembers);
  // Publish website-created training notices and careers straight away.
  await publishPendingTrainingNotices().catch(error=>console.error("Initial training notice publish failed:",error.message));
  await publishPendingRecruitmentOpportunities().catch(error=>console.error("Initial recruitment publish failed:",error.message));
@@ -511,7 +739,9 @@ client.once(Events.ClientReady,async ready=>{
 
 client.on(Events.GuildMemberAdd,member=>{
  if(member.guild.id!==process.env.DISCORD_GUILD_ID||member.user.bot)return;
- console.log("New member joined; no number assigned until website whitelist approval:",member.id);
+ welcomeBackMember(member).then(approved=>{
+  if(!approved)console.log("New member joined; no number assigned until website whitelist approval:",member.id);
+ }).catch(error=>console.error("Rejoin restore failed, the scan will retry:",member.id,error.message));
 });
 
 client.on(Events.InteractionCreate,async interaction=>{
@@ -521,6 +751,7 @@ client.on(Events.InteractionCreate,async interaction=>{
  }
  if(!interaction.isChatInputCommand())return;
  try{
+  if(interaction.commandName==="whitelist-setup")return await handleWhitelistSetup(interaction);
   if(interaction.commandName!=="member")return;
   const record=await getMemberRecord(interaction.user.id);
   if(!record||!record.member_number){
@@ -530,6 +761,7 @@ client.on(Events.InteractionCreate,async interaction=>{
  }catch(error){
   console.error(error);
   const reply={content:"Something went wrong. Please contact LCFMS management.",ephemeral:true};
+  if(interaction.deferred&&!interaction.replied)return interaction.editReply({content:"Something went wrong: "+String(error.message).slice(0,1500)});
   if(interaction.replied||interaction.deferred)return interaction.followUp(reply);
   return interaction.reply(reply);
  }
