@@ -1161,3 +1161,7 @@ html body .fms-home-brand h1,html body #hello{
 .career-picker-option{display:block;width:100%;padding:10px 14px 10px 26px;scroll-margin-top:40px;background:#111a22;color:#f4f7fa;border:0;border-bottom:1px solid #1d2a37;font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
 .career-picker-option:hover,.career-picker-option:focus-visible{background:#172636;outline:0;box-shadow:inset 4px 0 #267db8}
 .career-picker-option[aria-selected="true"]{background:#267db8;color:#fff}
+
+/* Top bar: no black strip. It only gains a soft backing once the page is scrolled, so text stays readable. */
+html body #portal #sidebar{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transition:background .2s}
+html body #portal.scrolled #sidebar{background:rgba(8,9,9,.78)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important}

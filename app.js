@@ -999,3 +999,5 @@ $("#notice-list")?.addEventListener("click",async e=>{
  if(error){window.alert("Could not delete the notice: "+error.message);return;}
  await loadNotices();
 });
+
+window.addEventListener("scroll",()=>$("#portal")?.classList.toggle("scrolled",window.scrollY>8),{passive:true});
