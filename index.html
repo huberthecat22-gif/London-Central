@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#10151d">
-  <title>LCFMS | London Central</title><link rel="stylesheet" href="/styles.css?v=lc-notices-1">
+  <title>LCFMS | London Central</title><link rel="stylesheet" href="/styles.css?v=lc-notices-2">
 </head>
 <body>
   <section id="public-home" class="public-screen">
@@ -193,9 +193,15 @@
         <section class="page" id="page-fleet"><div class="page-heading"><div><div class="eyebrow">RESOURCES / VEHICLES</div><h1>Fleet management</h1><p>Vehicle register, allocation, defects and maintenance.</p></div><button class="primary fms-add" data-module="fleet">＋ Add fleet record</button></div><div class="fms-toolbar"><input class="fms-search" data-search="fleet" placeholder="Search callsign, registration or vehicle"><select class="fms-filter" data-filter="fleet"><option value="">All statuses</option><option>Available</option><option>Assigned</option><option>Under repair</option><option>Out of service</option></select></div><div class="fms-record-list" id="records-fleet">Loading fleet records…</div></section>
         <section class="page" id="page-forms"><div class="page-heading"><div><div class="eyebrow">ADMINISTRATION / WORKFLOW</div><h1>Forms & administration</h1><p>Track requests, reports, authorisations and administrative actions.</p></div><button class="primary fms-add" data-module="forms">＋ Create form record</button></div><div class="fms-toolbar"><input class="fms-search" data-search="forms" placeholder="Search forms and requests"><select class="fms-filter" data-filter="forms"><option value="">All statuses</option><option>Submitted</option><option>Under review</option><option>Approved</option><option>Rejected</option><option>Completed</option></select></div><div class="fms-record-list" id="records-forms">Loading forms…</div></section>
         <section class="page" id="page-notifications"><div class="page-heading"><div><div class="eyebrow">COMMUNICATIONS / ALERTING</div><h1>Notifications</h1><p>Operational alerts and important force updates.</p></div><button class="primary fms-add" data-module="notifications">＋ New notification</button></div><div class="fms-toolbar"><input class="fms-search" data-search="notifications" placeholder="Search notifications"><select class="fms-filter" data-filter="notifications"><option value="">All statuses</option><option>Active</option><option>Acknowledged</option><option>Archived</option></select></div><div class="fms-record-list" id="records-notifications">Loading notifications…</div></section>
-        <section class="page" id="page-announcements"><article class="panel"><h2>Notices</h2>
-          <form id="notice-form" class="notice-form hidden"><label>Title<input name="title" maxlength="160" required></label><label>Notice<textarea name="body" maxlength="4000" rows="4"></textarea></label><button type="submit" class="primary">Add notice</button><p id="notice-message"></p></form>
-          <div id="notice-list">Loading notices…</div></article></section>
+        <section class="page" id="page-announcements"><div class="notices">
+          <h1>Notices</h1>
+          <form id="notice-form" class="notice-card hidden"><header>Add a notice</header><div class="notice-card-body">
+            <label>Title<input name="title" maxlength="160" placeholder="Give your notice a short title" required></label>
+            <label>Message<textarea name="body" maxlength="4000" rows="5" placeholder="Write the notice here"></textarea></label>
+            <div class="notice-actions"><p id="notice-message"></p><button type="submit" class="primary">Add notice</button></div>
+          </div></form>
+          <div class="notice-card"><header>Latest notices</header><div id="notice-list" class="notice-card-body">Loading notices…</div></div>
+        </div></section>
         <section class="page" id="page-activity-logger"><article class="panel"><h2>Activity Logger</h2><div class="empty-state">Activity Logger is not set up yet.</div></article></section>
         <section class="page" id="page-emails"><article class="panel"><h2>Emails</h2><div class="empty-state">Emails is not set up yet.</div></article></section>
         <section class="page" id="page-epnb"><article class="panel"><h2>ePNB</h2><div class="empty-state">ePNB is not set up yet.</div></article></section>
@@ -215,5 +221,5 @@
     </div>
   </section>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/config.js"></script><script src="/app.js?v=lc-notices-1"></script>
+  <script src="/config.js"></script><script src="/app.js?v=lc-notices-2"></script>
 </body></html>

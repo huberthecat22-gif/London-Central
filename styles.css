@@ -974,7 +974,20 @@ html body #page-cad .cad-link{background:none!important;border:0!important;color
 #page-cad .cad-form input,#page-cad .cad-form select,#page-cad .cad-form textarea{display:block;width:100%;margin-top:5px;padding:9px;background:#111315;color:#fff;border:1px solid #495057;border-radius:6px;font:inherit}
 
 /* Notices */
-.notice-form label{display:block;margin-bottom:12px}
-.notice-form input,.notice-form textarea{display:block;width:100%;margin-top:5px}
-.notice-item{padding:12px 0;border-bottom:1px solid #34383c;text-align:left;overflow-wrap:anywhere}
-.notice-item p{margin:6px 0;white-space:pre-wrap}
+.notices{max-width:760px;margin:0 auto;padding:6px 12px 24px;text-align:left}
+.notices h1{text-align:center;font-size:34px;color:#fff;margin:6px 0 20px}
+.notice-card{margin:0 0 18px;background:rgba(24,27,31,.95);border:1px solid #3b4247;border-radius:10px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.notice-card.hidden{display:none}
+.notice-card>header{padding:14px 20px;background:#183c5c;border-bottom:1px solid #2f5677;color:#fff;font-weight:700;font-size:15px}
+.notice-card-body{padding:18px 20px;color:#dee2e6}
+.notice-card label{display:block;margin-bottom:14px;font-size:13px;font-weight:600;color:#aebfce}
+html body .notice-card input,html body .notice-card textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:11px 13px;background:#101418!important;color:#fff!important;border:1px solid #3a444d!important;border-radius:6px;font:inherit;font-weight:400}
+html body .notice-card textarea{resize:vertical;min-height:110px}
+html body .notice-card input:focus,html body .notice-card textarea:focus{border-color:#3b8fd9!important;outline:2px solid rgba(59,143,217,.35)}
+.notice-actions{display:flex;gap:12px;justify-content:space-between;align-items:center}
+.notice-actions p{margin:0;color:#ffb4b4;font-size:13px}
+.notice-item{padding:14px 16px;margin-bottom:10px;background:#1c2126;border:1px solid #30373d;border-left:3px solid #3b8fd9;border-radius:6px;text-align:left;overflow-wrap:anywhere}
+.notice-item:last-child{margin-bottom:0}
+.notice-item b{color:#fff;font-size:15px}
+.notice-item p{margin:6px 0 8px;white-space:pre-wrap}
+.notice-item small{color:#8fa1b2;margin-right:10px}
