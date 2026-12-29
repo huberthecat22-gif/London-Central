@@ -666,7 +666,7 @@ async function loadRecruitmentApplicants(id){
   loadMyRecruitmentApplications();
  }));
 }
-$("#make-recruitment")?.addEventListener("click",async()=>{await setupRecruitmentAccess();if(!recruitmentCanCreate)return;if(recruitmentEditingId!==null)resetRecruitmentForm();$("#recruitment-create-form").classList.remove("hidden");});
+$("#make-recruitment")?.addEventListener("click",async()=>{await setupRecruitmentAccess();if(!recruitmentCanCreate)return;if(recruitmentEditingId!==null)resetRecruitmentForm();else if(!recruitmentQuestionItems.length)setRecruitmentQuestions([]);$("#recruitment-create-form").classList.remove("hidden");});
 $("#cancel-recruitment")?.addEventListener("click",()=>{$("#recruitment-create-form").classList.add("hidden");resetRecruitmentForm();});
 // The same form creates and edits: recruitmentEditingId is set while editing.
 let recruitmentEditingId=null;
