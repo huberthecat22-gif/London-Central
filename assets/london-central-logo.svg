@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="430" viewBox="0 0 900 430">
+<rect width="900" height="430" fill="#101b55"/>
+<g fill="#fff">
+<rect x="34" y="18" width="54" height="54" rx="7"/>
+<rect x="88" y="72" width="54" height="54" rx="7"/>
+<rect x="34" y="126" width="54" height="54" rx="7"/>
+<rect x="88" y="180" width="54" height="54" rx="7"/>
+<rect x="34" y="234" width="54" height="54" rx="7"/>
+<rect x="88" y="288" width="54" height="54" rx="7"/>
+<rect x="34" y="342" width="54" height="54" rx="7"/>
+</g>
+<g fill="#fff" font-family="Arial,Helvetica,sans-serif" font-weight="800">
+<text x="195" y="205" font-size="116" letter-spacing="1">LONDON</text>
+<text x="195" y="328" font-size="108" letter-spacing="18">CENTRAL</text>
+</g>
+</svg>
