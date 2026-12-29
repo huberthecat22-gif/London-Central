@@ -10,6 +10,25 @@ let currentAccessState = "unknown";
 let staffLoginMode = false;
 if (configured && window.supabase) supabaseClient = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 
+// Each tab has its own address, e.g. /careers or /training. Home is /.
+const PAGE_SLUGS={dashboard:"",recruitment:"careers"};
+function pageFromAddress(){
+  let slug=location.pathname.replace(/^\/+|\/+$/g,"").toLowerCase();
+  if(!slug&&/^#(recruitment|careers|training)$/.test(location.hash))slug=location.hash.slice(1);
+  if(slug==="careers"||slug==="carrers")slug="recruitment";
+  return slug&&document.getElementById("page-"+slug)?slug:null;
+}
+// Remember the tab someone asked for, so they still land on it after signing in.
+function rememberPage(page){try{page?sessionStorage.setItem("lcfms_page",page):sessionStorage.removeItem("lcfms_page");}catch(_){}}
+function wantedPage(){try{return pageFromAddress()||sessionStorage.getItem("lcfms_page");}catch(_){return pageFromAddress();}}
+if(pageFromAddress())rememberPage(pageFromAddress());
+function updateAddress(page,mode){
+  if(mode==="none"||location.hash.startsWith("#training-signup/"))return;
+  const path="/"+(PAGE_SLUGS[page]??page);
+  if(location.pathname===path&&!location.hash)return;
+  history[mode==="replace"?"replaceState":"pushState"]({},"",path+location.search);
+}
+
 function message(text) { $("#login-message").textContent = text || ""; }
 function showPublicView(view) {
   ["public-home","public-whitelist","login"].forEach(id => $("#"+id).classList.toggle("hidden", id !== view));
@@ -31,7 +50,7 @@ async function beginDiscordVerification(){
     status.textContent="Opening Discord authorisation…";
     const {data,error}=await supabaseClient.auth.signInWithOAuth({
       provider:"discord",
-      options:{redirectTo:window.location.origin+window.location.pathname,skipBrowserRedirect:false}
+      options:{redirectTo:window.location.origin+"/",skipBrowserRedirect:false}
     });
     if(error) throw error;
     if(data?.url) window.location.assign(data.url);
@@ -111,19 +130,22 @@ function showPortal(profile, canReviewWhitelist) {
   $("#user-name").textContent = profile.display_name || (isPlayer ? "Whitelisted member" : "Staff member");
   $("#rank-pill").textContent = profile.rank_name || (isPlayer ? "Whitelisted Member" : "Approved staff");
   renderFmsNotifications([{title:"Welcome to London Central",body:"You are signed in to the London Central Force Management System."}]);
-  $("#today").textContent = new Intl.DateTimeFormat("en-GB", { dateStyle: "full" }).format(new Date());
+  if ($("#today")) $("#today").textContent = new Intl.DateTimeFormat("en-GB", { dateStyle: "full" }).format(new Date());
   setupTrainingNoticeAccess();
   loadTrainingNotices();
   document.querySelectorAll(".fms-add").forEach(el=>el.classList.toggle("hidden",!fmsCanManage()));
-  showPage("dashboard");
+  const startPage = wantedPage() || "dashboard";
+  rememberPage(null);
+  showPage(startPage, "replace");
   if (canReviewWhitelist) loadWhitelistApplications();
   if (["owner","senior_management","management","staff"].includes(profile.role)) loadStaffPlayers();
 }
-async function showPage(page) {
+async function showPage(page, addressMode = "push") {
   if (page === "whitelist" && !currentCanReviewWhitelist) page = "dashboard";
   if (page === "member-numbers" && currentProfileRole !== "owner") page = "dashboard";
   if (page === "staff" && !["owner","senior_management","management","staff"].includes(currentProfileRole)) page = "dashboard";
   if (page === "staff" && currentProfileRole === "player") page = "dashboard";
+  updateAddress(page, addressMode);
   document.querySelectorAll(".page").forEach(el => el.classList.toggle("active", el.id === `page-${page}`));
   document.querySelectorAll("[data-page]").forEach(el => el.classList.toggle("active", el.dataset.page === page && el.classList.contains("nav-link")));
   const active = document.querySelector(`.nav-link[data-page="${page}"]`);
@@ -214,6 +236,7 @@ async function performFmsLogout(){
   const {error:signOutError}=await supabaseClient.auth.signOut();
   if(signOutError){window.alert("Could not complete sign out: "+signOutError.message);return;}
   currentUser=null;currentProfileRole=null;currentCanReviewWhitelist=false;staffLoginMode=false;
+  rememberPage(null);history.replaceState({},"","/");
   $("#portal").classList.add("hidden");$("#password").value="";
   renderAccessOptions("unknown");showPublicView("public-home");
 }
@@ -223,7 +246,7 @@ $("#signout").addEventListener("click",performFmsLogout);
   const { data } = await supabaseClient.auth.getSession();
   if (data.session) {
     currentUser=data.session.user;
-    await loadProfile(data.session.user,false);
+    await loadProfile(data.session.user,!!wantedPage());
     await handleDiscordOAuthCallback(data.session);
   } else {
     renderAccessOptions("unknown");
@@ -753,6 +776,11 @@ async function renderTrainingSignupPage(){
 }
 $("#training-signup-back")?.addEventListener("click",()=>{location.hash="#training";$("#training-signup-screen")?.classList.add("hidden");$("#portal")?.classList.remove("hidden");showPage("training");});
 window.addEventListener("hashchange",renderTrainingSignupPage);
+// Browser Back and Forward move between tabs.
+window.addEventListener("popstate",()=>{
+ if($("#portal").classList.contains("hidden")||trainingSignupRouteId())return;
+ showPage(pageFromAddress()||"dashboard","none");
+});
 if(supabaseClient?.auth?.onAuthStateChange)supabaseClient.auth.onAuthStateChange((_event,session)=>{
  if(session?.user)currentUser=session.user;
  let routeId=trainingSignupRouteId();

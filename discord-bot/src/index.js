@@ -197,7 +197,7 @@ const RECRUITMENT_ROUTING_BUILD="grouped-directory-v6";
 console.log("LCFMS recruitment routing build:",RECRUITMENT_ROUTING_BUILD);
 const RECRUITMENT_CHANNEL_ID="1563251030567682068";
 const RECRUITMENT_MESSAGE_KEY="recruitment_directory";
-const RECRUITMENT_LINK=SITE_URL+"/#recruitment";
+const RECRUITMENT_LINK=SITE_URL+"/careers";
 // logo: optional image address for each service's thumbnail (set on the host). Left blank = no picture.
 const RECRUITMENT_SERVICES=[
  {key:"MPS",name:"Metropolitan Police Service",colour:0x3288c8,logo:process.env.MPS_LOGO_URL,match:/\b(MPS|MET|METROPOLITAN)\b/i,

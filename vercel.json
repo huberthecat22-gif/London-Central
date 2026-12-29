@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/:page(member-numbers|staff|whitelist|training|recruitment|mdt|cad|pnc|custody|hr|fleet|forms|notifications|announcements|calendar|documents|careers|carrers)",
+      "destination": "/index.html"
+    }
+  ]
+}
