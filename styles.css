@@ -841,7 +841,7 @@ html body .sidebar .side-brand { display:none!important; }
 /* London Central home: dark top bar with dropdown menus, hero background and centred logo. */
 :root{--lc-hero:radial-gradient(ellipse at 22% 8%,#1c3850 0%,#0d151d 48%,#06090c 100%);--lc-shade:linear-gradient(rgba(5,7,9,.62),rgba(5,7,9,.88))}
 /* The car photo shows on the Home page only. */
-html body .app-shell:has(#page-dashboard.active){--lc-hero:url("assets/fms-background-3.webp");--lc-shade:linear-gradient(rgba(5,7,9,.28),rgba(5,7,9,.12) 55%,rgba(5,7,9,.38))}
+html body .app-shell:has(#page-dashboard.active){--lc-hero:url("assets/fms-background-2.webp");--lc-shade:linear-gradient(rgba(5,7,9,.28),rgba(5,7,9,.12) 55%,rgba(5,7,9,.38))}
 html body .app-shell,
 html body .main-area{
   background-color:#0a0c0e!important;
