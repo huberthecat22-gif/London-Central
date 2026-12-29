@@ -555,6 +555,48 @@ async function postWhitelistWelcome(){
  if(saveError)throw saveError;
 }
 
+// ----- Who can see the whitelist channel -----
+// Runs by itself: whitelisted people lose the channel; newcomers, Whitelisters and the Owner keep it.
+// Administrators always see every channel, which Discord does not let a bot change.
+async function enforceWhitelistChannel(guild){
+ const gate=await client.channels.fetch(WHITELIST_CHANNEL_ID);
+ if(!gate?.permissionOverwrites)throw new Error("Whitelist channel "+WHITELIST_CHANNEL_ID+" was not found.");
+ const everyone=guild.roles.everyone.id,me=guild.members.me.id;
+ const owner=await guild.members.fetch(WHITELIST_OWNER_ID).catch(()=>null);
+ const failed=[];
+ const set=async(targetId,values)=>{
+  const o=gate.permissionOverwrites.cache.get(targetId);
+  const already=Object.entries(values).every(([flag,value])=>(value===null?!o?.allow.has(PermissionFlagsBits[flag])&&!o?.deny.has(PermissionFlagsBits[flag]):(value?o?.allow:o?.deny)?.has(PermissionFlagsBits[flag])));
+  if(already)return;
+  try{await gate.permissionOverwrites.edit(targetId,values,{reason:"LCFMS whitelist channel visibility"});}
+  catch(error){failed.push((guild.roles.cache.get(targetId)?.name||targetId)+": "+error.message);}
+ };
+ // The bot and the Owner are let in first, so neither can be shut out half way.
+ await set(me,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});
+ if(failed.length)return failed;
+ if(owner)await set(owner.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});
+ await set(everyone,{ViewChannel:true,SendMessages:false,ReadMessageHistory:true});
+ const hide=new Set([memberRole(guild)?.id,whitelistedRole(guild)?.id,...APPROVED_ROLE_IDS].filter(id=>id&&guild.roles.cache.has(id)));
+ // Anything else that was specifically let in: other roles, or single people.
+ const people=[];
+ for(const [id,o] of gate.permissionOverwrites.cache){
+  if(id===everyone||id===me||id===owner?.id||!o.allow.has(PermissionFlagsBits.ViewChannel))continue;
+  const role=guild.roles.cache.get(id);
+  if(!role)people.push(id);
+  else if(!role.managed)hide.add(id);
+ }
+ hide.delete(WHITELISTER_ROLE_ID);
+ for(const id of hide)await set(id,{ViewChannel:false});
+ for(const id of people)await set(id,{ViewChannel:null});
+ if(guild.roles.cache.has(WHITELISTER_ROLE_ID))await set(WHITELISTER_ROLE_ID,{ViewChannel:true,ReadMessageHistory:true});
+ return failed;
+}
+async function keepWhitelistChannelHidden(){
+ const guild=await client.guilds.fetch(process.env.DISCORD_GUILD_ID);
+ const failed=await enforceWhitelistChannel(guild);
+ if(failed.length)throw new Error("Give the bot Manage Channels and Manage Roles, and move its role higher. "+failed.join("; "));
+}
+
 // ----- /whitelist-setup check | lock | unlock -----
 const LOCK_FLAGS=["ViewChannel","SendMessages","ReadMessageHistory"];
 function overwriteState(channel,targetId){
@@ -585,6 +627,8 @@ async function whitelistCheck(guild){
  for(const p of ["ManageRoles","ManageNicknames","ManageChannels"])if(!me.permissions.has(PermissionFlagsBits[p]))lines.push("❌ The bot is missing the "+p+" permission");
  if(!channels.some(c=>c.id===WHITELIST_CHANNEL_ID))lines.push("❌ Whitelist channel "+WHITELIST_CHANNEL_ID+" was not found");
  lines.push("Channels a new member can still see, besides the whitelist channel ("+open.length+"): "+(open.map(c=>c.name).join(", ")||"none"));
+ const admins=(await guild.members.fetch(),[...guild.members.cache.values()]).filter(m=>!m.user.bot&&m.id!==guild.ownerId&&m.permissions.has(PermissionFlagsBits.Administrator));
+ if(admins.length)lines.push("ℹ️ "+admins.length+" member(s) have Administrator, so Discord always shows them #whitelist: "+admins.slice(0,10).map(m=>m.displayName).join(", "));
  lines.push("Current members with neither Member nor Whitelisted (they would be locked out): **"+(await membersWithoutAccess(guild)).length+"**");
  return lines.join("\n").slice(0,1950);
 }
@@ -607,25 +651,10 @@ async function whitelistLock(guild,confirmed){
  if(problems.length)return ("Nothing was changed. Fix these first:\n"+problems.join("\n")).slice(0,1950);
  const without=await membersWithoutAccess(guild);
  if(without.length&&!confirmed)return "Nothing was changed. **"+without.length+"** current members have neither Member nor Whitelisted and would be locked out. Run `/whitelist-setup action:lock confirm:True` if that is what you want.";
- // Roles that lose the whitelist channel: Member, Whitelisted and any other role specifically let into it.
- const hideFrom=new Set([role.id,whitelisted.id]);
- for(const [id,o] of gate.permissionOverwrites.cache){
-  const target=guild.roles.cache.get(id);
-  if(target&&id!==guild.roles.everyone.id&&!target.managed&&o.allow.has(PermissionFlagsBits.ViewChannel))hideFrom.add(id);
- }
- // Whitelisters keep the channel even though they are whitelisted themselves.
- const whitelister=guild.roles.cache.get(WHITELISTER_ROLE_ID);
- hideFrom.delete(WHITELISTER_ROLE_ID);
  const me=guild.members.me,failed=[];
  const step=async(channel,target,values)=>{try{await setOverwrite(channel,target,values);return true;}catch(error){failed.push(channel.name+": "+error.message);return false;}};
- // The bot keeps its own right to post there before everyone else is made read-only.
- if(!await step(gate,me.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true}))return ("Nothing was changed. "+failed[0]).slice(0,1950);
- if(!await step(gate,guild.roles.everyone.id,{ViewChannel:true,SendMessages:false,ReadMessageHistory:true}))return ("Nothing else was changed. "+failed[0]).slice(0,1950);
- // The Owner keeps the channel. Then whitelisted people lose it, so only people still waiting see it.
- const owner=await guild.members.fetch(WHITELIST_OWNER_ID).catch(()=>null);
- if(owner)await step(gate,owner.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});
- for(const id of hideFrom)await step(gate,id,{ViewChannel:false});
- if(whitelister)await step(gate,whitelister.id,{ViewChannel:true,ReadMessageHistory:true});
+ const gateFailed=await enforceWhitelistChannel(guild);
+ if(gateFailed.length)return ("Could not set up the whitelist channel, so nothing else was changed. "+gateFailed.join("; ")).slice(0,1950);
  let done=0;
  for(const channel of open){
   // The bot and approved members are allowed in first, so nobody is cut off half way.
@@ -739,8 +768,10 @@ client.once(Events.ClientReady,async ready=>{
  await syncTrainingNoticeCreatorRoles().catch(error=>console.error("Training notice role sync failed:",error.message));
  await syncRecruitmentCreatorRoles().catch(error=>console.error("Recruitment creator role sync failed:",error.message));
  await postWhitelistWelcome().catch(error=>console.error("Whitelist welcome message failed:",error.message));
+ await keepWhitelistChannelHidden().catch(error=>console.error("Whitelist channel visibility failed:",error.message));
  await restoreApprovedMembers().catch(error=>console.error("Approved member restore failed:",error.message));
  every(30000,"Approved member restore",restoreApprovedMembers);
+ every(30000,"Whitelist channel visibility",keepWhitelistChannelHidden);
  // Publish website-created training notices and careers straight away.
  await publishPendingTrainingNotices().catch(error=>console.error("Initial training notice publish failed:",error.message));
  await publishPendingRecruitmentOpportunities().catch(error=>console.error("Initial recruitment publish failed:",error.message));
