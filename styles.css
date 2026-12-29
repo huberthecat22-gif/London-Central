@@ -1165,3 +1165,6 @@ html body .fms-home-brand h1,html body #hello{
 /* Top bar: no black strip. It only gains a soft backing once the page is scrolled, so text stays readable. */
 html body #portal #sidebar{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transition:background .2s}
 html body #portal.scrolled #sidebar{background:rgba(8,9,9,.78)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important}
+
+/* London Central logo in the top-left corner */
+html body #portal #sidebar .side-brand-logo{display:block;height:40px;width:auto;flex:none}
