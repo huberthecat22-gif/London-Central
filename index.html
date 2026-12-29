@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#10151d">
-  <title>LCFMS | London Central</title><link rel="stylesheet" href="/styles.css?v=lc-cad-1">
+  <title>LCFMS | London Central</title><link rel="stylesheet" href="/styles.css?v=lc-notices-1">
 </head>
 <body>
   <section id="public-home" class="public-screen">
@@ -76,14 +76,19 @@
           </div></div>
         <div class="nav-group"><button class="nav-link nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false">My FMS</button>
           <div class="nav-drop">
-            <button class="nav-link" data-page="notifications">Notifications</button>
-            <button class="nav-link" data-page="calendar">Calendar &amp; events</button>
-            <button class="nav-link" data-page="forms">Forms &amp; administration</button>
+            <button class="nav-link" data-page="activity-logger">Activity Logger</button>
+            <button class="nav-link" data-page="forms">Forms</button>
+            <button class="nav-link" data-page="emails">Emails</button>
+            <button class="nav-link" data-page="epnb">ePNB</button>
+            <button class="nav-link" data-page="training">Training Courses</button>
+            <button class="nav-link" data-page="documents">Reference Documents</button>
+            <button class="nav-link" data-page="calendar">Calendar</button>
+            <button class="nav-link" data-page="events">Events</button>
+            <button class="nav-link" data-page="announcements">Notices</button>
           </div></div>
         <div class="nav-group"><button class="nav-link nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false">Misc</button>
           <div class="nav-drop">
-            <button class="nav-link" data-page="announcements">Announcements</button>
-            <button class="nav-link" data-page="documents">Reference documents</button>
+            <button class="nav-link" data-page="notifications">Notifications</button>
             <button class="nav-link" data-page="fleet">Fleet management</button>
             <button class="nav-link" data-page="hr">Human Resources</button>
           </div></div>
@@ -188,8 +193,14 @@
         <section class="page" id="page-fleet"><div class="page-heading"><div><div class="eyebrow">RESOURCES / VEHICLES</div><h1>Fleet management</h1><p>Vehicle register, allocation, defects and maintenance.</p></div><button class="primary fms-add" data-module="fleet">＋ Add fleet record</button></div><div class="fms-toolbar"><input class="fms-search" data-search="fleet" placeholder="Search callsign, registration or vehicle"><select class="fms-filter" data-filter="fleet"><option value="">All statuses</option><option>Available</option><option>Assigned</option><option>Under repair</option><option>Out of service</option></select></div><div class="fms-record-list" id="records-fleet">Loading fleet records…</div></section>
         <section class="page" id="page-forms"><div class="page-heading"><div><div class="eyebrow">ADMINISTRATION / WORKFLOW</div><h1>Forms & administration</h1><p>Track requests, reports, authorisations and administrative actions.</p></div><button class="primary fms-add" data-module="forms">＋ Create form record</button></div><div class="fms-toolbar"><input class="fms-search" data-search="forms" placeholder="Search forms and requests"><select class="fms-filter" data-filter="forms"><option value="">All statuses</option><option>Submitted</option><option>Under review</option><option>Approved</option><option>Rejected</option><option>Completed</option></select></div><div class="fms-record-list" id="records-forms">Loading forms…</div></section>
         <section class="page" id="page-notifications"><div class="page-heading"><div><div class="eyebrow">COMMUNICATIONS / ALERTING</div><h1>Notifications</h1><p>Operational alerts and important force updates.</p></div><button class="primary fms-add" data-module="notifications">＋ New notification</button></div><div class="fms-toolbar"><input class="fms-search" data-search="notifications" placeholder="Search notifications"><select class="fms-filter" data-filter="notifications"><option value="">All statuses</option><option>Active</option><option>Acknowledged</option><option>Archived</option></select></div><div class="fms-record-list" id="records-notifications">Loading notifications…</div></section>
-        <section class="page" id="page-announcements"><div class="page-heading"><div><div class="eyebrow">INFORMATION / COMMUNICATIONS</div><h1>Announcements</h1><p>Official London Central notices.</p></div></div><article class="panel"><h2>Force announcements</h2><div id="notice-list" class="empty-state">No announcements have been loaded yet.</div></article></section>
-        <section class="page" id="page-calendar"><div class="page-heading"><div><div class="eyebrow">INFORMATION / SCHEDULING</div><h1>Calendar & events</h1><p>Upcoming training, patrols and community events.</p></div></div><article class="panel"><div class="empty-state">The calendar and events module is planned but not connected yet.</div></article></section>
+        <section class="page" id="page-announcements"><article class="panel"><h2>Notices</h2>
+          <form id="notice-form" class="notice-form hidden"><label>Title<input name="title" maxlength="160" required></label><label>Notice<textarea name="body" maxlength="4000" rows="4"></textarea></label><button type="submit" class="primary">Add notice</button><p id="notice-message"></p></form>
+          <div id="notice-list">Loading notices…</div></article></section>
+        <section class="page" id="page-activity-logger"><article class="panel"><h2>Activity Logger</h2><div class="empty-state">Activity Logger is not set up yet.</div></article></section>
+        <section class="page" id="page-emails"><article class="panel"><h2>Emails</h2><div class="empty-state">Emails is not set up yet.</div></article></section>
+        <section class="page" id="page-epnb"><article class="panel"><h2>ePNB</h2><div class="empty-state">ePNB is not set up yet.</div></article></section>
+        <section class="page" id="page-events"><article class="panel"><h2>Events</h2><div class="empty-state">Events is not set up yet.</div></article></section>
+        <section class="page" id="page-calendar"><div class="page-heading"><div><div class="eyebrow">INFORMATION / SCHEDULING</div><h1>Calendar</h1><p>Upcoming training, patrols and community events.</p></div></div><article class="panel"><div class="empty-state">The calendar and events module is planned but not connected yet.</div></article></section>
         <section class="page" id="page-documents"><div class="page-heading"><div><div class="eyebrow">INFORMATION / KNOWLEDGE</div><h1>Reference documents</h1><p>Force guidance, policies and reference material.</p></div></div><article class="panel"><div class="empty-state">No reference documents have been added yet.</div></article></section>
         <footer class="main-footer">LCFMS · London Central <span>Restricted member portal</span></footer>
       </div>
@@ -204,5 +215,5 @@
     </div>
   </section>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/config.js"></script><script src="/app.js?v=lc-careers-2"></script>
+  <script src="/config.js"></script><script src="/app.js?v=lc-notices-1"></script>
 </body></html>

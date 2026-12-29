@@ -972,3 +972,9 @@ html body #page-cad .cad-link{background:none!important;border:0!important;color
 .cad-form{max-width:640px;margin:0 auto}
 .cad-form label{display:block;margin-bottom:12px}
 #page-cad .cad-form input,#page-cad .cad-form select,#page-cad .cad-form textarea{display:block;width:100%;margin-top:5px;padding:9px;background:#111315;color:#fff;border:1px solid #495057;border-radius:6px;font:inherit}
+
+/* Notices */
+.notice-form label{display:block;margin-bottom:12px}
+.notice-form input,.notice-form textarea{display:block;width:100%;margin-top:5px}
+.notice-item{padding:12px 0;border-bottom:1px solid #34383c;text-align:left;overflow-wrap:anywhere}
+.notice-item p{margin:6px 0;white-space:pre-wrap}

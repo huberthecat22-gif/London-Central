@@ -11,11 +11,12 @@ let staffLoginMode = false;
 if (configured && window.supabase) supabaseClient = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 
 // Each tab has its own address, e.g. /careers or /training. Home is /.
-const PAGE_SLUGS={dashboard:"",recruitment:"careers"};
+const PAGE_SLUGS={dashboard:"",recruitment:"careers",announcements:"notices"};
 function pageFromAddress(){
   let slug=location.pathname.replace(/^\/+|\/+$/g,"").toLowerCase();
   if(!slug&&/^#(recruitment|careers|training)$/.test(location.hash))slug=location.hash.slice(1);
   if(slug==="careers"||slug==="carrers")slug="recruitment";
+  if(slug==="notices")slug="announcements";
   return slug&&document.getElementById("page-"+slug)?slug:null;
 }
 // Remember the tab someone asked for, so they still land on it after signing in.
@@ -570,7 +571,7 @@ document.querySelectorAll(".fms-add").forEach(btn=>btn.addEventListener("click",
 document.querySelectorAll(".fms-search").forEach(input=>input.addEventListener("input",()=>renderFmsRecords(input.dataset.search)));
 document.querySelectorAll(".fms-filter").forEach(input=>input.addEventListener("change",()=>renderFmsRecords(input.dataset.filter)));
 const fmsOriginalShowPage=showPage;
-showPage=function(page,addressMode){fmsOriginalShowPage(page,addressMode);if(FMS_MODULES[page])loadFmsRecords(page);if(page==="cad"){cadShow("list");loadCads();}};
+showPage=function(page,addressMode){fmsOriginalShowPage(page,addressMode);if(FMS_MODULES[page])loadFmsRecords(page);if(page==="cad"){cadShow("list");loadCads();}if(page==="dashboard"||page==="announcements")loadNotices();};
 
 
 const RECRUITMENT_ROLE_IDS=["1562229509791678514","1562519700028657845","1568036085601411083","1568036518709305444","1568036745994444831","1562524241935474789","1562244907119280128","1562244660863180974","1562229847806189578","1568036958779736124","1568037032721383544","1568037096789123173","1568037156851556392","1562519805968252998","1562520367094964224","1562520546984591450","1568037960304173217","1568038069800665239","1568038554406486087","1568038490451611648","1568038612115783730","1568038675181346837","1568038735730184243","1568038833000423444","1568038876495347854","1568038914722365470","1568038975204233287","1562502975199518823","1568038441512607814","1568038368003235901","1568038315251212419","1568038233336455299"];
@@ -917,3 +918,31 @@ $("#cad-form")?.addEventListener("submit",e=>{e.preventDefault();createCad(e.cur
 $("#cad-cancel")?.addEventListener("click",()=>cadShow("list"));
 // New calls appear on their own while the CAD page is open.
 setInterval(()=>{if(currentUser&&cadView!=="form"&&$("#page-cad")?.classList.contains("active")&&!$("#portal").classList.contains("hidden"))loadCads();},5000);
+
+/* Notices: everyone approved can read them; only the Owner can add or delete. */
+async function loadNotices(){
+ const list=$("#notice-list"),home=$("#dashboard-notices"),owner=currentProfileRole==="owner";
+ $("#notice-form")?.classList.toggle("hidden",!owner);
+ if(!supabaseClient||!list||!home)return;
+ const {data,error}=await supabaseClient.from("lcfms_notices").select("id,title,body,created_at").order("created_at",{ascending:false}).limit(50);
+ if(error){console.error("Notices could not load:",error.message);list.textContent="Notices are not available yet.";return;}
+ const html=(n,canDelete)=>'<div class="notice-item"><b>'+esc(n.title)+'</b><p>'+esc(n.body)+'</p><small>'+new Date(n.created_at).toLocaleDateString("en-GB",{timeZone:"Europe/London"})+'</small>'+(canDelete?' <button type="button" class="secondary" data-notice-delete="'+esc(n.id)+'">Delete</button>':"")+'</div>';
+ list.innerHTML=data?.length?data.map(n=>html(n,owner)).join(""):"No notices yet.";
+ home.innerHTML=data?.length?data.slice(0,5).map(n=>html(n,false)).join(""):"No Active Notices";
+}
+$("#notice-form")?.addEventListener("submit",async e=>{
+ e.preventDefault();const form=e.currentTarget,msg=$("#notice-message"),button=form.querySelector("button");
+ if(currentProfileRole!=="owner"){msg.textContent="Only the Owner can add notices.";return;}
+ button.disabled=true;msg.textContent="";
+ const {error}=await supabaseClient.from("lcfms_notices").insert({title:form.elements.title.value.trim(),body:form.elements.body.value.trim(),created_by:currentUser.id});
+ button.disabled=false;
+ if(error){msg.textContent="Could not add the notice: "+error.message;return;}
+ form.reset();await loadNotices();
+});
+$("#notice-list")?.addEventListener("click",async e=>{
+ const id=e.target.dataset?.noticeDelete;
+ if(!id||currentProfileRole!=="owner"||!window.confirm("Delete this notice?"))return;
+ const {error}=await supabaseClient.from("lcfms_notices").delete().eq("id",id);
+ if(error){window.alert("Could not delete the notice: "+error.message);return;}
+ await loadNotices();
+});

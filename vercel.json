@@ -1,7 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/:page(member-numbers|staff|whitelist|training|recruitment|mdt|cad|pnc|custody|hr|fleet|forms|notifications|announcements|calendar|documents|careers|carrers)",
+      "source": "/:page(member-numbers|staff|whitelist|training|recruitment|mdt|cad|pnc|custody|hr|fleet|forms|notifications|announcements|calendar|documents|careers|carrers|notices|activity-logger|emails|epnb|events)",
       "destination": "/index.html"
     }
   ]
