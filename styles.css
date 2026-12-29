@@ -1048,3 +1048,11 @@ html body .notice-card input:focus,html body .notice-card textarea:focus{border-
 @media(max-width:600px){
   #recruitment-question-list .recruitment-question-card-head select{width:100%;min-width:0}
 }
+
+/* London Central supplied brand artwork */
+.brand-mark-image{display:block;width:min(300px,100%);height:auto;margin:0 auto 14px;border-radius:3px}
+.side-brand{padding-top:0!important;padding-bottom:0!important}
+.side-brand-image{display:block;width:116px;height:39px;object-fit:contain;object-position:left center}
+.fms-home-brand{padding-top:20px!important}
+.fms-logo-image{display:block;width:min(520px,78vw);height:auto;max-height:260px;object-fit:contain;margin:0 auto 10px}
+@media(max-width:850px){.side-brand-image{width:104px;height:35px}.fms-logo-image{width:min(420px,88vw);max-height:210px}}
