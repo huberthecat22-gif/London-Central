@@ -839,7 +839,7 @@ html body .sidebar .side-brand { display:none!important; }
 
 
 /* London Central home: dark top bar with dropdown menus, hero background and centred logo. */
-:root{--lc-hero:url("assets/fms-background-2.webp")}
+:root{--lc-hero:url("assets/fms-background-3.webp")}
 html body .app-shell,
 html body .main-area{
   background-color:#0a0c0e!important;
