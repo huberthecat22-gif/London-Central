@@ -991,3 +991,21 @@ html body .notice-card input:focus,html body .notice-card textarea:focus{border-
 .notice-item b{color:#fff;font-size:15px}
 .notice-item p{margin:6px 0 8px;white-space:pre-wrap}
 .notice-item small{color:#8fa1b2;margin-right:10px}
+
+/* Recruitment custom application question builder */
+.recruitment-question-card{display:grid;gap:12px;padding:15px;margin:12px 0;border:1px solid var(--border,#2a3442);border-radius:10px;background:rgba(255,255,255,.025)}
+.recruitment-question-card-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.recruitment-question-card-head b{margin-right:auto}
+.recruitment-question-card-head select{min-width:190px}
+.recruitment-question-options{display:grid;gap:9px}
+.recruitment-question-option{display:flex;gap:8px;align-items:center}
+.recruitment-question-option input{flex:1;min-width:0}
+.recruitment-question-required{display:flex!important;align-items:center;gap:8px}
+.recruitment-question-required input{width:auto!important}
+.recruitment-question-type-menu{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.recruitment-apply-question{display:grid;gap:9px;margin:0 0 18px;padding:0;border:0}
+.recruitment-apply-question legend{font-weight:600;margin-bottom:6px}
+.recruitment-apply-question legend span{color:#e59a55}
+.recruitment-apply-option{display:flex!important;align-items:center;gap:9px;padding:8px 10px;border:1px solid var(--border,#2a3442);border-radius:8px}
+.recruitment-apply-option input{width:auto!important}
+@media(max-width:600px){.recruitment-question-option{align-items:stretch;flex-direction:column}.recruitment-question-card-head select{flex:1;min-width:0}}
