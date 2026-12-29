@@ -61,6 +61,8 @@ async function processPendingNicknameUpdates(){
  }
 }
 
+// The only Discord role that reviews whitelist applications.
+const WHITELISTER_ROLE_ID="1582116189793161256";
 // Keep Supabase's reviewer roster in sync with the configured Discord role.
 let lcfmsGuildMembersLoaded=false;
 async function ensureLcfmsGuildMembersLoaded(guild){
@@ -101,9 +103,8 @@ async function syncRecruitmentCreatorRoles(){
 }
 
 async function syncWhitelistReviewerRole(){
- const roleId=process.env.DISCORD_WHITELIST_REVIEW_ROLE_ID || "1572689837176131696";
+ const roleId=WHITELISTER_ROLE_ID;
  const guildId=process.env.DISCORD_GUILD_ID;
- if(!roleId) return;
  const reviewers=[];
  let after="0";
  while(true){
@@ -119,7 +120,7 @@ async function syncWhitelistReviewerRole(){
   after=page[page.length-1].user.id;
   if(page.length<1000) break;
  }
- const {error:deleteError}=await db.from("discord_whitelist_reviewers").delete().eq("role_id",roleId);
+ const {error:deleteError}=await db.from("discord_whitelist_reviewers").delete().not("discord_user_id","is",null);
  if(deleteError) throw deleteError;
  if(reviewers.length){
   const {error:insertError}=await db.from("discord_whitelist_reviewers").upsert(reviewers,{onConflict:"discord_user_id"});
@@ -579,6 +580,7 @@ async function whitelistCheck(guild){
  lines.push("Roles that will be given ("+give.length+"): "+(give.map(r=>r.name).join(", ")||"none"));
  if(blocked.length)lines.push("⚠️ Not given automatically, because they are staff-level: "+blocked.join("; "));
  if(problems.length)lines.push("❌ "+problems.join("\n❌ "));
+ if(!guild.roles.cache.has(WHITELISTER_ROLE_ID))lines.push("❌ Whitelister role "+WHITELISTER_ROLE_ID+" does not exist");
  for(const p of ["ManageRoles","ManageNicknames","ManageChannels"])if(!me.permissions.has(PermissionFlagsBits[p]))lines.push("❌ The bot is missing the "+p+" permission");
  if(!channels.some(c=>c.id===WHITELIST_CHANNEL_ID))lines.push("❌ Whitelist channel "+WHITELIST_CHANNEL_ID+" was not found");
  lines.push("Channels a new member can still see, besides the whitelist channel ("+open.length+"): "+(open.map(c=>c.name).join(", ")||"none"));
@@ -610,6 +612,9 @@ async function whitelistLock(guild,confirmed){
   const target=guild.roles.cache.get(id);
   if(target&&id!==guild.roles.everyone.id&&!target.managed&&o.allow.has(PermissionFlagsBits.ViewChannel))hideFrom.add(id);
  }
+ // Whitelisters keep the channel even though they are whitelisted themselves.
+ const whitelister=guild.roles.cache.get(WHITELISTER_ROLE_ID);
+ hideFrom.delete(WHITELISTER_ROLE_ID);
  const me=guild.members.me,failed=[];
  const step=async(channel,target,values)=>{try{await setOverwrite(channel,target,values);return true;}catch(error){failed.push(channel.name+": "+error.message);return false;}};
  // The bot keeps its own right to post there before everyone else is made read-only.
@@ -619,6 +624,7 @@ async function whitelistLock(guild,confirmed){
  const owner=await guild.members.fetch(WHITELIST_OWNER_ID).catch(()=>null);
  if(owner)await step(gate,owner.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});
  for(const id of hideFrom)await step(gate,id,{ViewChannel:false});
+ if(whitelister)await step(gate,whitelister.id,{ViewChannel:true,ReadMessageHistory:true});
  let done=0;
  for(const channel of open){
   // The bot and approved members are allowed in first, so nobody is cut off half way.
