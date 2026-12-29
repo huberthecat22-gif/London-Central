@@ -839,11 +839,11 @@ html body .sidebar .side-brand { display:none!important; }
 
 
 /* London Central home: dark top bar with dropdown menus, hero background and centred logo. */
-:root{--lc-hero:url("assets/fms-background.webp?v=1")}
+:root{--lc-hero:url("assets/fms-background-2.webp")}
 html body .app-shell,
 html body .main-area{
   background-color:#0a0c0e!important;
-  background-image:linear-gradient(rgba(5,7,9,.45),rgba(5,7,9,.4) 55%,rgba(5,7,9,.62)),var(--lc-hero)!important;
+  background-image:linear-gradient(rgba(5,7,9,.28),rgba(5,7,9,.12) 55%,rgba(5,7,9,.38)),var(--lc-hero)!important;
   background-size:cover!important;background-position:center center!important;background-attachment:fixed!important;
 }
 html body .app-shell > .sidebar,
