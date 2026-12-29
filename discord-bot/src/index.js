@@ -130,8 +130,8 @@ async function syncWhitelistReviewerRole(){
 }
 
 
-// Every link the bot posts uses this address. Set SITE_URL on the host to change it.
-const SITE_URL=(process.env.SITE_URL||"https://lcfms-git-main-lc-22a5.vercel.app").replace(/\/+$/,"");
+// Every link the bot posts uses this address. Change it here.
+const SITE_URL="https://lcfms-git-main-lc-22a5.vercel.app";
 
 // Training notices are always posted to this channel (https://discord.com/channels/1562199577036193844/1562246158472978462).
 const TRAINING_CHANNEL_ID="1562246158472978462";
@@ -422,7 +422,7 @@ async function handleTrainingButton(interaction){
 
 // ===== Automatic whitelist: roles, rejoin restore, welcome message and channel lock =====
 const WHITELIST_CHANNEL_ID=process.env.DISCORD_WHITELIST_CHANNEL_ID||"1587438551534936087";
-const WHITELIST_URL=process.env.WHITELIST_URL||"https://lcfms.vercel.app";
+const WHITELIST_URL=SITE_URL;
 const WHITELIST_OWNER_ID="960821533922705408";
 const WHITELIST_WELCOME_KEY="whitelist_welcome";
 // Every approved member gets these, plus the "Member" and "Whitelisted" roles.
