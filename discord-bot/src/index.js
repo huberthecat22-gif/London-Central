@@ -437,7 +437,7 @@ function findRole(guild,envId,name){
  return (envId&&guild.roles.cache.get(envId))||guild.roles.cache.find(r=>r.name.trim().toLowerCase()===name)||null;
 }
 const memberRole=guild=>findRole(guild,process.env.DISCORD_MEMBER_ROLE_ID,"member");
-const whitelistedRole=guild=>findRole(guild,process.env.DISCORD_WHITELIST_ROLE_ID,"whitelisted");
+const whitelistedRole=guild=>findRole(guild,"1564385892364324915","whitelisted");
 const unverifiedRole=guild=>findRole(guild,process.env.DISCORD_UNVERIFIED_ROLE_ID,"unverified");
 const dangerous=role=>BLOCKED_PERMISSIONS.filter(p=>role.permissions.has(PermissionFlagsBits[p]));
 
