@@ -64,12 +64,14 @@ async function processPendingNicknameUpdates(){
 // The only Discord role that reviews whitelist applications.
 const WHITELISTER_ROLE_ID="1582116189793161256";
 // Keep Supabase's reviewer roster in sync with the configured Discord role.
-let lcfmsGuildMembersLoaded=false;
-async function ensureLcfmsGuildMembersLoaded(guild){
- if(lcfmsGuildMembersLoaded)return;
- await guild.members.fetch();
- lcfmsGuildMembersLoaded=true;
- console.log("LCFMS Discord member cache loaded:",guild.members.cache.size);
+// Discord only allows the full member list to be requested about once every 30 seconds, so it is
+// downloaded once and then kept current by member events. Everything shares that one download.
+let lcfmsMemberLoad=null;
+function ensureLcfmsGuildMembersLoaded(guild){
+ lcfmsMemberLoad||=guild.members.fetch()
+  .then(()=>console.log("LCFMS Discord member cache loaded:",guild.members.cache.size))
+  .catch(error=>{lcfmsMemberLoad=null;throw error;});
+ return lcfmsMemberLoad;
 }
 
 async function syncTrainingNoticeCreatorRoles(){
@@ -611,7 +613,7 @@ async function lockableChannels(guild){
  return {channels,open};
 }
 async function membersWithoutAccess(guild){
- await guild.members.fetch();
+ await ensureLcfmsGuildMembersLoaded(guild);
  const roles=[memberRole(guild),whitelistedRole(guild)].filter(Boolean);
  return [...guild.members.cache.values()].filter(m=>!m.user.bot&&m.id!==guild.ownerId&&!m.permissions.has(PermissionFlagsBits.Administrator)&&!roles.some(r=>m.roles.cache.has(r.id)));
 }
@@ -627,7 +629,8 @@ async function whitelistCheck(guild){
  for(const p of ["ManageRoles","ManageNicknames","ManageChannels"])if(!me.permissions.has(PermissionFlagsBits[p]))lines.push("❌ The bot is missing the "+p+" permission");
  if(!channels.some(c=>c.id===WHITELIST_CHANNEL_ID))lines.push("❌ Whitelist channel "+WHITELIST_CHANNEL_ID+" was not found");
  lines.push("Channels a new member can still see, besides the whitelist channel ("+open.length+"): "+(open.map(c=>c.name).join(", ")||"none"));
- const admins=(await guild.members.fetch(),[...guild.members.cache.values()]).filter(m=>!m.user.bot&&m.id!==guild.ownerId&&m.permissions.has(PermissionFlagsBits.Administrator));
+ await ensureLcfmsGuildMembersLoaded(guild);
+ const admins=[...guild.members.cache.values()].filter(m=>!m.user.bot&&m.id!==guild.ownerId&&m.permissions.has(PermissionFlagsBits.Administrator));
  if(admins.length)lines.push("ℹ️ "+admins.length+" member(s) have Administrator, so Discord always shows them #whitelist: "+admins.slice(0,10).map(m=>m.displayName).join(", "));
  lines.push("Current members with neither Member nor Whitelisted (they would be locked out): **"+(await membersWithoutAccess(guild)).length+"**");
  return lines.join("\n").slice(0,1950);
@@ -698,7 +701,7 @@ async function keepChannelsLocked(){
  const guild=await client.guilds.fetch(process.env.DISCORD_GUILD_ID);
  if(!(await lockableChannels(guild)).open.length)return;
  // Never lock while nobody holds Member or Whitelisted: the whole community would be shut out.
- await guild.members.fetch();
+ await ensureLcfmsGuildMembersLoaded(guild);
  const roles=[memberRole(guild),whitelistedRole(guild)].filter(Boolean);
  if(![...guild.members.cache.values()].some(m=>!m.user.bot&&roles.some(r=>m.roles.cache.has(r.id))))return;
  console.log("Channel lock:",await whitelistLock(guild,true));
@@ -709,8 +712,12 @@ async function handleWhitelistSetup(interaction){
  await interaction.deferReply({ephemeral:true});
  const action=interaction.options.getString("action",true);
  if(action!=="check")await setLockPaused(action==="unlock");
- const text=action==="lock"?await whitelistLock(interaction.guild,interaction.options.getBoolean("confirm")===true)
-  :action==="unlock"?await whitelistUnlock(interaction.guild):await whitelistCheck(interaction.guild);
+ if(action!=="check")await interaction.editReply({content:"Working on the channels. With lots of channels this can take a few minutes…"});
+ let text;
+ try{
+  text=action==="lock"?await whitelistLock(interaction.guild,interaction.options.getBoolean("confirm")===true)
+   :action==="unlock"?await whitelistUnlock(interaction.guild):await whitelistCheck(interaction.guild);
+ }catch(error){console.error("Whitelist setup failed:",error);text=("❌ It stopped: "+error.message).slice(0,1900);}
  return interaction.editReply({content:text});
 }
 
