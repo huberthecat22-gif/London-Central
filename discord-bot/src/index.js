@@ -9,11 +9,11 @@ const db=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers]});
 const commands=[
  new SlashCommandBuilder().setName("member").setDescription("Check your LCFMS member number"),
- new SlashCommandBuilder().setName("whitelist-setup").setDescription("Owner: check, lock or unlock the whitelist gate")
+ new SlashCommandBuilder().setName("whitelist-setup").setDescription("Owner: whitelist channels and roles")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addStringOption(o=>o.setName("action").setDescription("What to do").setRequired(true)
-   .addChoices({name:"check",value:"check"},{name:"lock",value:"lock"},{name:"unlock",value:"unlock"}))
-  .addBooleanOption(o=>o.setName("confirm").setDescription("Lock even if some current members would lose access"))
+   .addChoices({name:"check",value:"check"},{name:"lock",value:"lock"},{name:"unlock",value:"unlock"},{name:"cleanup: remove roles from people not whitelisted",value:"cleanup"},{name:"restore-roles: undo cleanup",value:"restore-roles"}))
+  .addBooleanOption(o=>o.setName("confirm").setDescription("cleanup only: True removes the roles, otherwise you just get the list"))
 ].map(c=>c.toJSON());
 
 async function getMemberRecord(discordUserId){
@@ -644,7 +644,7 @@ async function setOverwrite(channel,targetId,values){
  }
  await channel.permissionOverwrites.edit(targetId,values,{reason:"LCFMS whitelist lock"});
 }
-async function whitelistLock(guild,confirmed){
+async function whitelistLock(guild){
  const role=memberRole(guild),whitelisted=whitelistedRole(guild);
  if(!role||!whitelisted)return "Nothing was changed: the server needs roles called **Member** and **Whitelisted**.";
  const {channels,open}=await lockableChannels(guild);
@@ -652,8 +652,6 @@ async function whitelistLock(guild,confirmed){
  if(!gate)return "Nothing was changed: the whitelist channel was not found.";
  const {problems}=approvedRoles(guild);
  if(problems.length)return ("Nothing was changed. Fix these first:\n"+problems.join("\n")).slice(0,1950);
- const without=await membersWithoutAccess(guild);
- if(without.length&&!confirmed)return "Nothing was changed. **"+without.length+"** current members have neither Member nor Whitelisted and would be locked out. Run `/whitelist-setup action:lock confirm:True` if that is what you want.";
  const me=guild.members.me,failed=[];
  const step=async(channel,target,values)=>{try{await setOverwrite(channel,target,values);return true;}catch(error){failed.push(channel.name+": "+error.message);return false;}};
  const gateFailed=await enforceWhitelistChannel(guild);
@@ -704,19 +702,90 @@ async function keepChannelsLocked(){
  await ensureLcfmsGuildMembersLoaded(guild);
  const roles=[memberRole(guild),whitelistedRole(guild)].filter(Boolean);
  if(![...guild.members.cache.values()].some(m=>!m.user.bot&&roles.some(r=>m.roles.cache.has(r.id))))return;
- console.log("Channel lock:",await whitelistLock(guild,true));
+ console.log("Channel lock:",await whitelistLock(guild));
+}
+// ----- cleanup: take roles from everyone who is not whitelisted -----
+// Kept: bots, the server owner, the LCFMS Owner, Administrators, holders of the Whitelisted role and
+// anyone approved on the website. Nobody is kicked. Removed roles are saved first so they can be put back.
+const canTake=(guild,role)=>role.id!==guild.roles.everyone.id&&!role.managed&&role.position<guild.members.me.roles.highest.position;
+async function approvedDiscordIds(){
+ const ids=new Set();
+ for(const [table,column] of [["discord_members","whitelist_status"],["whitelist_applications","status"]]){
+  for(let from=0;;from+=1000){
+   const {data,error}=await db.from(table).select("discord_user_id").eq(column,"approved").range(from,from+999);
+   if(error)throw error;
+   for(const row of data||[])ids.add(row.discord_user_id);
+   if((data||[]).length<1000)break;
+  }
+ }
+ return ids;
+}
+async function roleCleanup(guild,confirmed){
+ const whitelisted=whitelistedRole(guild);
+ if(!whitelisted)return "Nothing was changed: there is no role called **Whitelisted**.";
+ await ensureLcfmsGuildMembersLoaded(guild);
+ const approved=await approvedDiscordIds();
+ const people=[...guild.members.cache.values()].filter(m=>!m.user.bot);
+ // If nobody holds the role yet, carrying on would strip the whole server.
+ if(!people.some(m=>m.roles.cache.has(whitelisted.id)))return "Nothing was changed: nobody has the **Whitelisted** role yet.";
+ const targets=people.filter(m=>m.id!==guild.ownerId&&m.id!==WHITELIST_OWNER_ID&&!m.permissions.has(PermissionFlagsBits.Administrator)
+   &&!m.roles.cache.has(whitelisted.id)&&!approved.has(m.id))
+  .map(m=>({member:m,take:[...m.roles.cache.values()].filter(r=>canTake(guild,r)).map(r=>r.id)}))
+  .filter(t=>t.take.length);
+ if(!targets.length)return "Everyone without **Whitelisted** already has no roles the bot can remove.";
+ const {error:tableError}=await db.from("lcfms_role_backup").select("discord_user_id").limit(1);
+ if(tableError)return "Nothing was changed: run 20261230_role_cleanup.sql in Supabase first, so removed roles can be saved.";
+ if(!confirmed){
+  const numbered=targets.filter(t=>/\[[A-Za-z]{0,5}[- ]?\d{1,6}\]/.test(t.member.displayName)).length;
+  return ("**Nothing has been changed yet.** "+targets.length+" people are not whitelisted and would lose their roles."
+   +(numbered?"\n⚠️ "+numbered+" of them have a number in brackets in their name. Check these first.":"")
+   +"\nTo go ahead: `/whitelist-setup action:cleanup confirm:True`\n\n"+targets.map(t=>t.member.displayName).join(", ")).slice(0,1900);
+ }
+ let done=0;const failed=[];
+ for(const {member,take} of targets){
+  try{
+   const {data:saved,error}=await db.from("lcfms_role_backup").select("role_ids").eq("discord_user_id",member.id).maybeSingle();
+   if(error)throw error;
+   const {error:saveError}=await db.from("lcfms_role_backup").upsert({discord_user_id:member.id,role_ids:[...new Set([...(saved?.role_ids||[]),...take])],removed_at:new Date().toISOString()},{onConflict:"discord_user_id"});
+   if(saveError)throw saveError;
+   await member.roles.remove(take,"LCFMS cleanup: not whitelisted");
+   done++;
+  }catch(e){failed.push(member.displayName+": "+e.message);console.error("Role cleanup failed:",member.id,e.message);}
+ }
+ return ("Removed roles from "+done+" of "+targets.length+" people. Undo with `/whitelist-setup action:restore-roles`."+(failed.length?"\n❌ "+failed.join("\n❌ "):"")).slice(0,1900);
+}
+async function restoreRemovedRoles(guild){
+ const {data,error}=await db.from("lcfms_role_backup").select("discord_user_id,role_ids").limit(5000);
+ if(error)throw new Error(error.message+" (run 20261230_role_cleanup.sql first)");
+ if(!data?.length)return "There are no removed roles to put back.";
+ await ensureLcfmsGuildMembersLoaded(guild);
+ let done=0,gone=0;const failed=[];
+ for(const row of data){
+  const member=guild.members.cache.get(row.discord_user_id);
+  if(!member){gone++;continue;} // kept, in case they rejoin and you run this again
+  try{
+   const give=(row.role_ids||[]).filter(id=>{const role=guild.roles.cache.get(id);return role&&canTake(guild,role);});
+   if(give.length)await member.roles.add(give,"LCFMS cleanup undone");
+   const {error:deleteError}=await db.from("lcfms_role_backup").delete().eq("discord_user_id",member.id);
+   if(deleteError)throw deleteError;
+   done++;
+  }catch(e){failed.push(member.displayName+": "+e.message);}
+ }
+ return ("Gave roles back to "+done+" people."+(gone?" "+gone+" have left the server.":"")+(failed.length?"\n❌ "+failed.join("\n❌ "):"")).slice(0,1900);
 }
 async function handleWhitelistSetup(interaction){
  if(interaction.user.id!==WHITELIST_OWNER_ID&&interaction.user.id!==interaction.guild?.ownerId)
   return interaction.reply({content:"Only the LCFMS Owner can use this command.",ephemeral:true});
  await interaction.deferReply({ephemeral:true});
  const action=interaction.options.getString("action",true);
- if(action!=="check")await setLockPaused(action==="unlock");
+ if(action==="lock"||action==="unlock")await setLockPaused(action==="unlock");
  if(action!=="check")await interaction.editReply({content:"Working on the channels. With lots of channels this can take a few minutes…"});
  let text;
  try{
-  text=action==="lock"?await whitelistLock(interaction.guild,interaction.options.getBoolean("confirm")===true)
-   :action==="unlock"?await whitelistUnlock(interaction.guild):await whitelistCheck(interaction.guild);
+  text=action==="lock"?await whitelistLock(interaction.guild)
+   :action==="unlock"?await whitelistUnlock(interaction.guild)
+   :action==="cleanup"?await roleCleanup(interaction.guild,interaction.options.getBoolean("confirm")===true)
+   :action==="restore-roles"?await restoreRemovedRoles(interaction.guild):await whitelistCheck(interaction.guild);
  }catch(error){console.error("Whitelist setup failed:",error);text=("❌ It stopped: "+error.message).slice(0,1900);}
  return interaction.editReply({content:text});
 }
