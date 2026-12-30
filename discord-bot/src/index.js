@@ -683,11 +683,32 @@ async function whitelistUnlock(guild){
  }
  return ("Restored "+done+" of "+data.length+" permission settings."+(failed.length?"\n❌ "+failed.join("\n❌ "):"")).slice(0,1950);
 }
+// The lock also runs by itself, so new channels are covered. "unlock" pauses it until "lock" is used again.
+const LOCK_PAUSED_KEY="channel_lock_paused";
+async function setLockPaused(paused){
+ const {error}=paused
+  ?await db.from("lcfms_bot_messages").upsert({message_key:LOCK_PAUSED_KEY,message_id:"paused",channel_id:"paused",updated_at:new Date().toISOString()},{onConflict:"message_key"})
+  :await db.from("lcfms_bot_messages").delete().eq("message_key",LOCK_PAUSED_KEY);
+ if(error)throw error;
+}
+async function keepChannelsLocked(){
+ const {data:paused,error}=await db.from("lcfms_bot_messages").select("message_key").eq("message_key",LOCK_PAUSED_KEY).maybeSingle();
+ if(error)throw error;
+ if(paused)return;
+ const guild=await client.guilds.fetch(process.env.DISCORD_GUILD_ID);
+ if(!(await lockableChannels(guild)).open.length)return;
+ // Never lock while nobody holds Member or Whitelisted: the whole community would be shut out.
+ await guild.members.fetch();
+ const roles=[memberRole(guild),whitelistedRole(guild)].filter(Boolean);
+ if(![...guild.members.cache.values()].some(m=>!m.user.bot&&roles.some(r=>m.roles.cache.has(r.id))))return;
+ console.log("Channel lock:",await whitelistLock(guild,true));
+}
 async function handleWhitelistSetup(interaction){
  if(interaction.user.id!==WHITELIST_OWNER_ID&&interaction.user.id!==interaction.guild?.ownerId)
   return interaction.reply({content:"Only the LCFMS Owner can use this command.",ephemeral:true});
  await interaction.deferReply({ephemeral:true});
  const action=interaction.options.getString("action",true);
+ if(action!=="check")await setLockPaused(action==="unlock");
  const text=action==="lock"?await whitelistLock(interaction.guild,interaction.options.getBoolean("confirm")===true)
   :action==="unlock"?await whitelistUnlock(interaction.guild):await whitelistCheck(interaction.guild);
  return interaction.editReply({content:text});
@@ -772,9 +793,11 @@ client.once(Events.ClientReady,async ready=>{
  await restoreApprovedMembers().catch(error=>console.error("Approved member restore failed:",error.message));
  every(30000,"Approved member restore",restoreApprovedMembers);
  every(30000,"Whitelist channel visibility",keepWhitelistChannelHidden);
+ every(30000,"Channel lock",keepChannelsLocked);
  // Publish website-created training notices and careers straight away.
  await publishPendingTrainingNotices().catch(error=>console.error("Initial training notice publish failed:",error.message));
  await publishPendingRecruitmentOpportunities().catch(error=>console.error("Initial recruitment publish failed:",error.message));
+ await keepChannelsLocked().catch(error=>console.error("Channel lock failed:",error.message));
  every(15000,"Whitelist approval scan",processApprovedApplications);
  every(10000,"Pending nickname sync",processPendingNicknameUpdates);
  every(10000,"Training notice publish",publishPendingTrainingNotices);
