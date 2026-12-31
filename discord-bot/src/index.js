@@ -12,7 +12,7 @@ const commands=[
  new SlashCommandBuilder().setName("whitelist-setup").setDescription("Owner: whitelist channels and roles")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addStringOption(o=>o.setName("action").setDescription("What to do").setRequired(true)
-   .addChoices({name:"check",value:"check"},{name:"lock",value:"lock"},{name:"unlock",value:"unlock"},{name:"cleanup: remove roles from people not whitelisted",value:"cleanup"},{name:"restore-roles: undo cleanup",value:"restore-roles"}))
+   .addChoices({name:"check",value:"check"},{name:"sync: give approved people their number and roles",value:"sync"},{name:"lock",value:"lock"},{name:"unlock",value:"unlock"},{name:"cleanup: remove roles from people not whitelisted",value:"cleanup"},{name:"restore-roles: undo cleanup",value:"restore-roles"}))
   .addBooleanOption(o=>o.setName("confirm").setDescription("cleanup only: True removes the roles, otherwise you just get the list"))
 ].map(c=>c.toJSON());
 
@@ -773,6 +773,46 @@ async function restoreRemovedRoles(guild){
  }
  return ("Gave roles back to "+done+" people."+(gone?" "+gone+" have left the server.":"")+(failed.length?"\n❌ "+failed.join("\n❌ "):"")).slice(0,1900);
 }
+// Does everything approval should have done, for everyone approved, and says what stopped it.
+async function syncApprovedNow(guild){
+ const report=[];
+ await ensureLcfmsGuildMembersLoaded(guild);
+ await processApprovedApplications(report);
+ const {give,problems,blocked}=approvedRoles(guild);
+ report.push(...problems,...blocked.map(x=>"Never given automatically: "+x));
+ const approved=[];
+ for(let from=0;;from+=1000){
+  const {data,error}=await db.from("discord_members").select("*").eq("whitelist_status","approved").order("discord_user_id").range(from,from+999);
+  if(error)throw new Error(error.message);
+  approved.push(...(data||[]));
+  if((data||[]).length<1000)break;
+ }
+ let here=0,fixed=0;
+ for(const record of approved){
+  const member=guild.members.cache.get(record.discord_user_id);
+  if(!member||member.user.bot)continue;
+  here++;
+  const failed=[];let changed=false;
+  if(member.id!==guild.ownerId){
+   const before=member.nickname;
+   try{await syncNickname(member,record);if(member.nickname!==before)changed=true;}
+   catch(e){failed.push("number/nickname: "+e.message);}
+  }
+  // One at a time, so a single refused role cannot block the rest.
+  for(const role of give){
+   if(member.roles.cache.has(role.id))continue;
+   try{await member.roles.add(role,"LCFMS whitelist sync");changed=true;}
+   catch(e){failed.push(role.name+": "+e.message);}
+  }
+  if(failed.length)report.push(member.displayName+" — "+failed.join("; "));
+  else await saveGrant(member.id,{granted_at:new Date().toISOString(),last_error:null});
+  if(changed)fixed++;
+ }
+ const {data:waiting}=await db.from("whitelist_applications").select("id").eq("status","pending").limit(1000);
+ return ("**Sync finished.** "+here+" approved people are in the server; "+fixed+" were updated."
+  +(waiting?.length?"\n"+waiting.length+" application(s) are still waiting to be accepted on the website.":"")
+  +(report.length?"\n❌ "+[...new Set(report)].join("\n❌ "):"\nNo problems found.")).slice(0,1900);
+}
 async function handleWhitelistSetup(interaction){
  if(interaction.user.id!==WHITELIST_OWNER_ID&&interaction.user.id!==interaction.guild?.ownerId)
   return interaction.reply({content:"Only the LCFMS Owner can use this command.",ephemeral:true});
@@ -785,13 +825,14 @@ async function handleWhitelistSetup(interaction){
   text=action==="lock"?await whitelistLock(interaction.guild)
    :action==="unlock"?await whitelistUnlock(interaction.guild)
    :action==="cleanup"?await roleCleanup(interaction.guild,interaction.options.getBoolean("confirm")===true)
-   :action==="restore-roles"?await restoreRemovedRoles(interaction.guild):await whitelistCheck(interaction.guild);
+   :action==="restore-roles"?await restoreRemovedRoles(interaction.guild)
+   :action==="sync"?await syncApprovedNow(interaction.guild):await whitelistCheck(interaction.guild);
  }catch(error){console.error("Whitelist setup failed:",error);text=("❌ It stopped: "+error.message).slice(0,1900);}
  return interaction.editReply({content:text});
 }
 
 // Approved website applications are the only trigger for allocating a new number.
-async function processApprovedApplications(){
+async function processApprovedApplications(report=[]){
  const {data:applications,error}=await db.from("whitelist_applications")
   .select("id,discord_user_id,roblox_username,status")
   .eq("status","approved").is("processed_at",null).not("discord_user_id","is",null).limit(100);
@@ -800,6 +841,7 @@ async function processApprovedApplications(){
  for(const application of applications||[]){
   try{
    const member=await guild.members.fetch(application.discord_user_id).catch(()=>null);
+   if(!member) report.push("Approved application for "+application.roblox_username+": Discord ID "+application.discord_user_id+" is not in this server");
    if(!member||member.user.bot) continue;
    let record=await getMemberRecord(member.id);
    // Discord OAuth may already have created discord_members with a NULL member_number.
@@ -830,7 +872,7 @@ async function processApprovedApplications(){
     .update({processed_at:new Date().toISOString()}).eq("id",application.id).eq("status","approved");
    if(processedError) throw processedError;
    console.log("Whitelist application synced:",application.id,application.discord_user_id);
-  }catch(error){console.error("Approved whitelist sync failed",application.id,application.discord_user_id,error.message);}
+  }catch(error){report.push((application.roblox_username||application.discord_user_id)+": "+error.message);console.error("Approved whitelist sync failed",application.id,application.discord_user_id,error.message);}
  }
 }
 
