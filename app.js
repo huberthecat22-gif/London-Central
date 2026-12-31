@@ -272,8 +272,9 @@ async function loadWhitelistApplications(){
  }).join("");
  host.querySelectorAll("[data-review]").forEach(btn=>btn.addEventListener("click",async()=>{
  const decision=btn.dataset.review, note=window.prompt(decision==="approved"?"Optional approval note:":"Reason for rejection:");if(note===null)return;btn.disabled=true;
- const {error:e}=await supabaseClient.from("whitelist_applications").update({status:decision,reviewed_by:currentUser.id,reviewed_at:new Date().toISOString(),review_note:note.trim()||null}).eq("id",btn.dataset.id).eq("status","pending");
+ const {data:saved,error:e}=await supabaseClient.from("whitelist_applications").update({status:decision,reviewed_by:currentUser.id,reviewed_at:new Date().toISOString(),review_note:note.trim()||null}).eq("id",btn.dataset.id).eq("status","pending").select("id");
  if(e){window.alert("Could not save review: "+e.message);btn.disabled=false;return;}
+ if(!saved?.length){window.alert("This application was NOT saved. Either your account is not allowed to review it, or someone else already decided it. Refresh and check its status.");await loadWhitelistApplications();return;}
  const row=rows.find(x=>x.id===btn.dataset.id);
  if(row?.discord_user_id){const {error:me}=await supabaseClient.from("discord_members").update({whitelist_status:decision,updated_at:new Date().toISOString()}).eq("discord_user_id",row.discord_user_id);if(me)window.alert("Decision saved; member status update failed: "+me.message);}
  await loadWhitelistApplications();
