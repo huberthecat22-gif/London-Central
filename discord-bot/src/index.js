@@ -12,8 +12,9 @@ const commands=[
  new SlashCommandBuilder().setName("whitelist-setup").setDescription("Owner: whitelist channels and roles")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addStringOption(o=>o.setName("action").setDescription("What to do").setRequired(true)
-   .addChoices({name:"check",value:"check"},{name:"sync: give approved people their number and roles",value:"sync"},{name:"lock",value:"lock"},{name:"unlock",value:"unlock"},{name:"cleanup: remove roles from people not whitelisted",value:"cleanup"},{name:"restore-roles: undo cleanup",value:"restore-roles"}))
+   .addChoices({name:"add: give one person their number and roles now",value:"add"},{name:"check",value:"check"},{name:"sync: give approved people their number and roles",value:"sync"},{name:"lock",value:"lock"},{name:"unlock",value:"unlock"},{name:"cleanup: remove roles from people not whitelisted",value:"cleanup"},{name:"restore-roles: undo cleanup",value:"restore-roles"}))
   .addBooleanOption(o=>o.setName("confirm").setDescription("cleanup only: True removes the roles, otherwise you just get the list"))
+  .addUserOption(o=>o.setName("member").setDescription("add only: the person to whitelist"))
 ].map(c=>c.toJSON());
 
 async function getMemberRecord(discordUserId){
@@ -813,6 +814,37 @@ async function syncApprovedNow(guild){
   +(waiting?.length?"\n"+waiting.length+" application(s) are still waiting to be accepted on the website.":"")
   +(report.length?"\n❌ "+[...new Set(report)].join("\n❌ "):"\nNo problems found.")).slice(0,1900);
 }
+// Whitelists one chosen person straight away: number, nickname and every approved role.
+async function addMemberNow(guild,userId){
+ if(!userId)return "Choose who to add: press **+1 more**, pick **member**, then choose the person.";
+ const member=await guild.members.fetch(userId).catch(()=>null);
+ if(!member)return "That person is not in this server.";
+ if(member.user.bot)return "Bots cannot be whitelisted.";
+ let record=await getMemberRecord(member.id);
+ if(!record?.member_number){
+  const {error}=await db.rpc("lcfms_allocate_member_number",{p_discord_user_id:member.id,p_username:member.user.username,p_display_name:member.displayName||member.user.username});
+  if(error)throw new Error("Could not give a number: "+error.message);
+  record=await getMemberRecord(member.id);
+  if(!record?.member_number)throw new Error("Supabase did not return a number.");
+ }
+ const {error:updateError}=await db.from("discord_members").update({whitelist_status:"approved",updated_at:new Date().toISOString()}).eq("discord_user_id",member.id);
+ if(updateError)throw new Error(updateError.message);
+ const lines=["**"+member.user.username+"** is whitelisted with number **["+formatMemberNumber(record.member_number)+"]**."];
+ if(member.id!==guild.ownerId){
+  try{await syncNickname(member,record);}
+  catch(e){lines.push("❌ Nickname not changed: "+e.message);await db.from("discord_members").update({nickname_sync_pending:true}).eq("discord_user_id",member.id);}
+ }
+ const {give,problems}=approvedRoles(guild);
+ let added=0;
+ for(const role of give){
+  if(member.roles.cache.has(role.id))continue;
+  try{await member.roles.add(role,"LCFMS added by the Owner");added++;}
+  catch(e){problems.push(role.name+": "+e.message);}
+ }
+ lines.push("Roles added: "+added+".",...problems.map(x=>"❌ "+x));
+ if(!problems.length)await saveGrant(member.id,{granted_at:new Date().toISOString(),last_error:null});
+ return lines.join("\n").slice(0,1900);
+}
 async function handleWhitelistSetup(interaction){
  if(interaction.user.id!==WHITELIST_OWNER_ID&&interaction.user.id!==interaction.guild?.ownerId)
   return interaction.reply({content:"Only the LCFMS Owner can use this command.",ephemeral:true});
@@ -826,7 +858,8 @@ async function handleWhitelistSetup(interaction){
    :action==="unlock"?await whitelistUnlock(interaction.guild)
    :action==="cleanup"?await roleCleanup(interaction.guild,interaction.options.getBoolean("confirm")===true)
    :action==="restore-roles"?await restoreRemovedRoles(interaction.guild)
-   :action==="sync"?await syncApprovedNow(interaction.guild):await whitelistCheck(interaction.guild);
+   :action==="sync"?await syncApprovedNow(interaction.guild)
+   :action==="add"?await addMemberNow(interaction.guild,interaction.options.getUser("member")?.id):await whitelistCheck(interaction.guild);
  }catch(error){console.error("Whitelist setup failed:",error);text=("❌ It stopped: "+error.message).slice(0,1900);}
  return interaction.editReply({content:text});
 }
@@ -834,13 +867,24 @@ async function handleWhitelistSetup(interaction){
 // Approved website applications are the only trigger for allocating a new number.
 async function processApprovedApplications(report=[]){
  const {data:applications,error}=await db.from("whitelist_applications")
-  .select("id,discord_user_id,roblox_username,status")
+  .select("id,discord_user_id,discord_contact,roblox_username,status")
   .eq("status","approved").is("processed_at",null).not("discord_user_id","is",null).limit(100);
  if(error) throw error;
  const guild=await client.guilds.fetch(process.env.DISCORD_GUILD_ID);
  for(const application of applications||[]){
   try{
-   const member=await guild.members.fetch(application.discord_user_id).catch(()=>null);
+   let member=await guild.members.fetch(application.discord_user_id).catch(()=>null);
+   // A mistyped ID: fall back to the @ username, which is unique on Discord.
+   const handle=String(application.discord_contact||"").trim().replace(/^@/,"").toLowerCase();
+   if(!member&&handle){
+    await ensureLcfmsGuildMembersLoaded(guild);
+    member=[...guild.members.cache.values()].find(m=>!m.user.bot&&String(m.user.username).toLowerCase()===handle)||null;
+    if(member){
+     const {error:fixError}=await db.from("whitelist_applications").update({discord_user_id:member.id}).eq("id",application.id);
+     if(fixError)throw fixError;
+     console.log("Application Discord ID corrected from the username:",application.id,member.id);
+    }
+   }
    if(!member) report.push("Approved application for "+application.roblox_username+": Discord ID "+application.discord_user_id+" is not in this server");
    if(!member||member.user.bot) continue;
    let record=await getMemberRecord(member.id);
